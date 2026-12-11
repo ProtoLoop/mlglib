@@ -757,7 +757,7 @@ MainLoop()
         }
 
         auto target = gpuHelper.GetSwapChainTexture();
-        MLG_CHECKV(target, "Failed to get swap chain texture");
+        MLG_CHECK(target, "Failed to get swap chain texture");
 
         if(ImGui::GetFrameCount() > 1)
         {

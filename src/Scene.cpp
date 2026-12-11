@@ -306,9 +306,9 @@ CollectModelNodes(const ResourceBundle& resourceBundle,
             modelMeshes,
             meshInstanceIndex);
 
-        MLG_CHECKV(modelRsrc.MeshCount > 0, "Model has no mesh instances");
-        MLG_CHECKV(modelRsrc.MeshCount <= kMaxMeshInstances, "Too many mesh instances");
-        MLG_CHECKV(kMaxMeshInstances - meshInstanceIndex >= modelRsrc.MeshCount,
+        MLG_CHECK(modelRsrc.MeshCount > 0, "Model has no mesh instances");
+        MLG_CHECK(modelRsrc.MeshCount <= kMaxMeshInstances, "Too many mesh instances");
+        MLG_CHECK(kMaxMeshInstances - meshInstanceIndex >= modelRsrc.MeshCount,
             "Too many mesh instances");
 
         meshInstanceIndex += modelRsrc.MeshCount;
@@ -333,7 +333,7 @@ CollectPhysicsNodes(const WorldIdentifier worldId,
     {
         const SceneNode& sceneNode = nodes[rigidBody.NodeIndex];
 
-        MLG_CHECKV(sceneNode.GetParent() == nullptr,
+        MLG_CHECK(sceneNode.GetParent() == nullptr,
             "PhysicsNode must be attached to a root scene node");
 
         const std::span colliders = resourceBundle.GetColliders(rigidBody);

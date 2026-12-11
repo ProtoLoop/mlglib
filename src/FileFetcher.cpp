@@ -70,7 +70,7 @@ FileFetcher::Fetch(const FilePath& filePath)
     MLG_CHECK(EnsureIoQueue());
 
     auto wrapperResult = AllocateRequest(filePath);
-    MLG_CHECKV(wrapperResult, "Failed to allocate request buffer for file: {}", filePath);
+    MLG_CHECK(wrapperResult, "Failed to allocate request buffer for file: {}", filePath);
 
     RequestWrapper* wrapper = *wrapperResult;
 
@@ -105,7 +105,7 @@ FileFetcher::Fetch(const FilePath& filePath)
 
     MLG_CHECK(fileSize > 0, "File size is zero for file: {}", request.m_DiagFilePath);
 
-    MLG_CHECKV(std::in_range<size_t>(fileSize),
+    MLG_CHECK(std::in_range<size_t>(fileSize),
         "File size {} exceeds maximum supported size for file: {}",
         fileSize,
         request.m_DiagFilePath);
@@ -149,11 +149,11 @@ Result<std::vector<std::byte>>
 FileFetcher::Take(const FetchRequestId requestId)
 {
     RequestWrapper* wrapper = GetRequest(requestId);
-    MLG_CHECKV(wrapper, "Invalid request ID");
+    MLG_CHECK(wrapper, "Invalid request ID");
 
     // Check if still pending BEFORE scheduling the FreeRequest to ensure we don't free an active
     // request.
-    MLG_CHECKV(!wrapper->m_Request->IsPending(),
+    MLG_CHECK(!wrapper->m_Request->IsPending(),
         "Request is still pending for file: {}",
         wrapper->m_Request->m_DiagFilePath);
 
@@ -162,7 +162,7 @@ FileFetcher::Take(const FetchRequestId requestId)
         FreeRequest(wrapper);
     };
 
-    MLG_CHECKV(wrapper->m_Request->Succeeded(),
+    MLG_CHECK(wrapper->m_Request->Succeeded(),
         "Request did not succeed for file: {}",
         wrapper->m_Request->m_DiagFilePath);
 
@@ -240,7 +240,7 @@ FileFetcher::EnsureIoQueue()
     if(!m_IoQueue)
     {
         m_IoQueue = SDL_CreateAsyncIOQueue();
-        MLG_CHECKV(m_IoQueue, "Failed to create SDL Async IO queue");
+        MLG_CHECK(m_IoQueue, "Failed to create SDL Async IO queue");
     }
 
     return Result<>::Ok;
@@ -249,7 +249,7 @@ FileFetcher::EnsureIoQueue()
 Result<>
 FileFetcher::IssueRead(RequestWrapper& wrapper)
 {
-    MLG_CHECKV(m_IoQueue, "FileFetcher::IssueRead called on invalid FileFetcher instance");
+    MLG_CHECK(m_IoQueue, "FileFetcher::IssueRead called on invalid FileFetcher instance");
 
     MLG_ASSERT(wrapper.m_Request->m_AsyncIO);
 
@@ -277,7 +277,7 @@ FileFetcher::AllocateRequest(const FilePath& filePath)
     // Extract the file name from the full file path so we don't store the full path in the request.
     const std::string_view fileName = filePath.GetFilename();
     auto relativePath = RelativeFilePath::Create(fileName);
-    MLG_CHECKV(relativePath, "Failed to create relative file path for: {}", fileName);
+    MLG_CHECK(relativePath, "Failed to create relative file path for: {}", fileName);
 
     if(!m_FreeList)
     {

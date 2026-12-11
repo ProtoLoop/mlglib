@@ -484,8 +484,8 @@ GpuHelper::CreateTask::~CreateTask()
 Result<std::unique_ptr<GpuHelper>>
 GpuHelper::CreateTask::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task has not succeeded");
-    MLG_CHECKV(!m_Consumed, "Task result already consumed");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task has not succeeded");
+    MLG_CHECK(!m_Consumed, "Task result already consumed");
 
     m_Consumed = true;
 
@@ -518,7 +518,7 @@ GpuHelper::CreateTask::Take()
 Result<>
 GpuHelper::CreateTask::OnStart(const std::string_view appName)
 {
-    MLG_CHECKV(Stage::None == m_Stage, "Task has already been started");
+    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
 
     // Set the initial stage to failed to ensure that any early exit will mark the task as failed.
     m_Stage = Stage::Failed;
@@ -627,7 +627,7 @@ GpuHelper::CreateTask::OnUpdate()
 Result<>
 GpuHelper::CreateTask::CreateAdapter()
 {
-    MLG_CHECKV(Stage::CreateAdapter == m_Stage, "Task is not in the correct state");
+    MLG_CHECK(Stage::CreateAdapter == m_Stage, "Task is not in the correct state");
 
     MLG_INFO("Creating adapter...");
 
@@ -663,7 +663,7 @@ GpuHelper::CreateTask::CreateAdapter()
 Result<>
 GpuHelper::CreateTask::FinalizeAdapter()
 {
-    MLG_CHECKV(Stage::CreatingAdapter == m_Stage, "Task is not in the correct state");
+    MLG_CHECK(Stage::CreatingAdapter == m_Stage, "Task is not in the correct state");
 
     MLG_CHECK(m_AdapterRequestData.Result, "Failed to create adapter");
 
@@ -688,7 +688,7 @@ GpuHelper::CreateTask::FinalizeAdapter()
 Result<>
 GpuHelper::CreateTask::CreateDevice()
 {
-    MLG_CHECKV(Stage::CreatingAdapter == m_Stage, "Task is not in the correct state");
+    MLG_CHECK(Stage::CreatingAdapter == m_Stage, "Task is not in the correct state");
 
     MLG_INFO("Creating device...");
 
@@ -762,7 +762,7 @@ GpuHelper::CreateTask::CreateDevice()
 Result<>
 GpuHelper::CreateTask::FinalizeDevice()
 {
-    MLG_CHECKV(Stage::CreatingDevice == m_Stage, "Task is not in the correct state");
+    MLG_CHECK(Stage::CreatingDevice == m_Stage, "Task is not in the correct state");
 
     MLG_CHECK(m_DeviceRequestData.Result, "Failed to create device");
     m_Device = wgpu::Device::Acquire(*m_DeviceRequestData.Result);
@@ -777,7 +777,7 @@ GpuHelper::CreateTask::FinalizeDevice()
 Result<>
 GpuHelper::CreateTask::Configure()
 {
-    MLG_CHECKV(Stage::CreatingDevice == m_Stage, "Task is not in the correct state");
+    MLG_CHECK(Stage::CreatingDevice == m_Stage, "Task is not in the correct state");
 
     int width{ 0 }, height{ 0 };
     SDL_GetWindowSize(m_Window, &width, &height);

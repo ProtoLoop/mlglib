@@ -71,7 +71,7 @@ Level::CreateTask::Take()
 {
     MLG_CHECK(!IsRunning(), "Task is still running");
     MLG_CHECK(Stage::Succeeded == m_Stage, "Task has not succeeded");
-    MLG_CHECKV(m_Level, "Level has already been taken");
+    MLG_CHECK(m_Level, "Level has already been taken");
 
     auto bye = std::move(m_Level);
     m_Level.reset();
@@ -86,7 +86,7 @@ Level::CreateTask::OnStart()
 
     MLG_DEBUG("Loading level...");
 
-    MLG_CHECKV(Stage::StartFromSceneDef == m_Stage
+    MLG_CHECK(Stage::StartFromSceneDef == m_Stage
             || Stage::StartFromBundleParams == m_Stage
             || Stage::StartFromGltfParams == m_Stage,
         "Invalid initial stage");

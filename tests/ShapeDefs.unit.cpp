@@ -8,7 +8,7 @@
 
 namespace
 {
-/// Lets invalid-input tests inspect the failed Result after MLG_CHECKV reports an assertion.
+/// Lets invalid-input tests inspect the failed Result after MLG_CHECK reports an assertion.
 class IgnoreShapeAssertions final
 {
 public:

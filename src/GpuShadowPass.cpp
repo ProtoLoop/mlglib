@@ -139,8 +139,8 @@ GpuShadowPass::CreateTask::CreateTask(const GpuHelper& gpuHelper, FileFetcher& f
 Result<std::unique_ptr<GpuShadowPass>>
 GpuShadowPass::CreateTask::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECKV(!m_Consumed, "Task result already consumed");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
+    MLG_CHECK(!m_Consumed, "Task result already consumed");
 
     m_Consumed = true;
 
@@ -168,12 +168,12 @@ GpuShadowPass::CreateTask::OnStart()
 {
     MLG_DEBUG("Creating shadow pass...");
 
-    MLG_CHECKV(Stage::None == m_Stage, "Task has already been started");
+    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
 
     m_Stage = Stage::Failed;
 
     auto shaderPath = DirectoryPath::GetCurrentDirectory().Join(ShaderPath);
-    MLG_CHECKV(shaderPath,
+    MLG_CHECK(shaderPath,
         "Failed to construct shader path: {}/{}",
         DirectoryPath::GetCurrentDirectory(),
         ShaderPath);
@@ -229,8 +229,8 @@ GpuShadowPass::GpuShadowPass(
 Result<>
 GpuShadowPass::SetGeometryBuffers(const GpuVertexBuffer& vertices, const GpuIndexBuffer& indices)
 {
-    MLG_CHECKV(vertices.IsValid(), "Invalid vertices buffer");
-    MLG_CHECKV(indices.IsValid(), "Invalid indices buffer");
+    MLG_CHECK(vertices.IsValid(), "Invalid vertices buffer");
+    MLG_CHECK(indices.IsValid(), "Invalid indices buffer");
 
     m_Vertices = vertices;
     m_Indices = indices;
@@ -339,8 +339,8 @@ GpuShadowPass::EnsureBindGroup0()
         return Result<>::Ok;
     }
 
-    MLG_CHECKV(m_BindGroup0Helper, "BindGroup 0 not valid - forget to call SetBindGroup()?");
-    MLG_CHECKV(m_Pipeline, "Pipeline not set?");
+    MLG_CHECK(m_BindGroup0Helper, "BindGroup 0 not valid - forget to call SetBindGroup()?");
+    MLG_CHECK(m_Pipeline, "Pipeline not set?");
 
     const auto bgResult = m_BindGroup0Helper->CreateBindGroup(m_GpuHelper->GetDevice(),
         m_Pipeline.GetBindGroupLayout(0),
@@ -355,11 +355,11 @@ GpuShadowPass::EnsureBindGroup0()
 Result<wgpu::RenderPassEncoder>
 GpuShadowPass::CreateRenderPassEncoder(const wgpu::CommandEncoder& cmdEncoder)
 {
-    MLG_CHECKV(m_BindGroup0Helper, "BindGroup 0 not valid - forget to call SetBindGroup()?");
-    MLG_CHECKV(m_Vertices, "Vertex buffer not set - forget to call SetGeometryBuffers()?");
-    MLG_CHECKV(m_Indices, "Index buffer not set - forget to call SetGeometryBuffers()?");
+    MLG_CHECK(m_BindGroup0Helper, "BindGroup 0 not valid - forget to call SetBindGroup()?");
+    MLG_CHECK(m_Vertices, "Vertex buffer not set - forget to call SetGeometryBuffers()?");
+    MLG_CHECK(m_Indices, "Index buffer not set - forget to call SetGeometryBuffers()?");
 
-    MLG_CHECKV(EnsureBindGroup0());
+    MLG_CHECK(EnsureBindGroup0());
 
     const wgpu::RenderPassDepthStencilAttachment depthStencilAttachment //
         {

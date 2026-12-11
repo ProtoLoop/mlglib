@@ -158,8 +158,8 @@ GpuCompositorPass::CreateTask::CreateTask(const GpuHelper& gpuHelper, FileFetche
 Result<std::unique_ptr<GpuCompositorPass>>
 GpuCompositorPass::CreateTask::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECKV(!m_Consumed, "Task result already consumed");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
+    MLG_CHECK(!m_Consumed, "Task result already consumed");
 
     m_Consumed = true;
 
@@ -185,12 +185,12 @@ GpuCompositorPass::CreateTask::OnStart()
 {
     MLG_DEBUG("Creating compositor pass...");
 
-    MLG_CHECKV(Stage::None == m_Stage, "Task has already been started");
+    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
 
     m_Stage = Stage::Failed;
 
     auto shaderPath = DirectoryPath::GetCurrentDirectory().Join(ShaderPath);
-    MLG_CHECKV(shaderPath,
+    MLG_CHECK(shaderPath,
         "Failed to construct shader path: {}/{}",
         DirectoryPath::GetCurrentDirectory(),
         ShaderPath);
@@ -359,7 +359,7 @@ GpuCompositorPass::CreateRenderPassEncoder(
     MLG_CHECK(m_SrcRenderTarget,
         "Source render target not valid - forget to call SetSourceRenderTarget()?");
 
-    MLG_CHECKV(dst != *m_SrcRenderTarget, "Output texture must be different from input texture");
+    MLG_CHECK(dst != *m_SrcRenderTarget, "Output texture must be different from input texture");
 
     const Rect targetRect({ .X = 0, .Y = 0, .Width = dst->GetWidth(), .Height = dst->GetHeight() });
 
@@ -367,7 +367,7 @@ GpuCompositorPass::CreateRenderPassEncoder(
 
     if(!targetRect.Contains(viewportRect))
     {
-        MLG_CHECKV(targetRect.Intersects(viewportRect), "dstRect is outside of target rect");
+        MLG_CHECK(targetRect.Intersects(viewportRect), "dstRect is outside of target rect");
 
         viewportRect = targetRect.Intersect(viewportRect);
         MLG_WARN("dstRect clipped");

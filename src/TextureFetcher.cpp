@@ -24,8 +24,8 @@ TextureFetcher::TextureFetcher(const GpuHelper& gpuHelper,
 Result<std::vector<wgpu::Texture>>
 TextureFetcher::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECKV(!m_Consumed, "Task result already consumed");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
+    MLG_CHECK(!m_Consumed, "Task result already consumed");
 
     m_Consumed = true;
 
@@ -38,7 +38,7 @@ TextureFetcher::Take()
 Result<>
 TextureFetcher::OnStart()
 {
-    MLG_CHECKV(m_Stage == Stage::None, "Task is already in progress");
+    MLG_CHECK(m_Stage == Stage::None, "Task is already in progress");
 
     // Set the initial stage to failed to ensure that any early exit will mark the task as failed.
     m_Stage = Stage::Failed;

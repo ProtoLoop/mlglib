@@ -23,21 +23,21 @@ NormalizePlane(const Vec4f& plane)
 Result<>
 Frustum::ValidateProjection(const Projection::Perspective& settings)
 {
-    MLG_CHECKV(settings.Fov.GetValue() > 0 && settings.Fov.GetValue() < std::numbers::pi_v<float>,
+    MLG_CHECK(settings.Fov.GetValue() > 0 && settings.Fov.GetValue() < std::numbers::pi_v<float>,
         "FOV must be between 0 and 180 degrees");
-    MLG_CHECKV(settings.NearClip > 0, "Near clip must be greater than 0");
-    MLG_CHECKV(settings.FarClip > 0, "Far clip must be greater than 0");
-    MLG_CHECKV(settings.NearClip < settings.FarClip, "Near clip must be less than far clip");
-    MLG_CHECKV(settings.AspectRatio > 0, "Aspect ratio must be greater than 0");
+    MLG_CHECK(settings.NearClip > 0, "Near clip must be greater than 0");
+    MLG_CHECK(settings.FarClip > 0, "Far clip must be greater than 0");
+    MLG_CHECK(settings.NearClip < settings.FarClip, "Near clip must be less than far clip");
+    MLG_CHECK(settings.AspectRatio > 0, "Aspect ratio must be greater than 0");
 
     return Result<>::Ok;
 }
 Result<> Frustum::ValidateProjection(const Projection::Orthographic& settings)
 {
-    MLG_CHECKV(settings.Height > 0, "Height must be greater than 0");
-    MLG_CHECKV(settings.AspectRatio > 0, "Aspect ratio must be greater than 0");
-    MLG_CHECKV(settings.NearClip > 0, "Near clip must be greater than 0");
-    MLG_CHECKV(settings.NearClip < settings.FarClip, "Near clip must be less than far clip");
+    MLG_CHECK(settings.Height > 0, "Height must be greater than 0");
+    MLG_CHECK(settings.AspectRatio > 0, "Aspect ratio must be greater than 0");
+    MLG_CHECK(settings.NearClip > 0, "Near clip must be greater than 0");
+    MLG_CHECK(settings.NearClip < settings.FarClip, "Near clip must be less than far clip");
 
     return Result<>::Ok;
 }
@@ -46,7 +46,7 @@ Result<> Frustum::ValidateProjection(const Projection::Orthographic& settings)
 Result<Frustum>
 Frustum::Create(const Projection::Perspective& settings)
 {
-    MLG_CHECKV(ValidateProjection(settings));
+    MLG_CHECK(ValidateProjection(settings));
 
     return Frustum(settings);
 }
@@ -54,7 +54,7 @@ Frustum::Create(const Projection::Perspective& settings)
 Result<Frustum>
 Frustum::Create(const Projection::Orthographic& settings)
 {
-    MLG_CHECKV(ValidateProjection(settings));
+    MLG_CHECK(ValidateProjection(settings));
 
     return Frustum(settings);
 }
@@ -65,9 +65,9 @@ Frustum::Create(const Projection::Perspective& settings,
     const uint32_t screenWidth,
     const uint32_t screenHeight)
 {
-    MLG_CHECKV(ValidateProjection(settings));
-    MLG_CHECKV(screenWidth > 0, "Screen width must be non-zero");
-    MLG_CHECKV(screenHeight > 0, "Screen height must be non-zero");
+    MLG_CHECK(ValidateProjection(settings));
+    MLG_CHECK(screenWidth > 0, "Screen width must be non-zero");
+    MLG_CHECK(screenHeight > 0, "Screen height must be non-zero");
 
     return Frustum(settings, selectRect, screenWidth, screenHeight);
 }

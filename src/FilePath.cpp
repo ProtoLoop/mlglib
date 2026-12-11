@@ -117,7 +117,7 @@ RemoveExtension(const std::string_view path) noexcept
 Result<RelativeFilePath>
 RelativeFilePath::Create(const std::string_view path)
 {
-    MLG_CHECKV(HasValidComponents(path, StringStorageType::kMaxLength),
+    MLG_CHECK(HasValidComponents(path, StringStorageType::kMaxLength),
         "Invalid file path: {}",
         path);
 
@@ -153,14 +153,14 @@ DirectoryPath::Create(const std::string_view path)
         return GetCurrentDirectory();
     }
 
-    MLG_CHECKV(!path.empty(), "Directory path must not be empty");
+    MLG_CHECK(!path.empty(), "Directory path must not be empty");
 
     if(path.back() == '/')
     {
-        MLG_CHECKV(path.size() <= StringStorageType::kMaxLength,
+        MLG_CHECK(path.size() <= StringStorageType::kMaxLength,
             "Directory path is too long: {}",
             path);
-        MLG_CHECKV(
+        MLG_CHECK(
             HasValidComponents(path.substr(0, path.size() - 1), StringStorageType::kMaxLength),
             "Invalid directory path: {}",
             path);
@@ -169,15 +169,15 @@ DirectoryPath::Create(const std::string_view path)
     }
 
     // +1 for the trailing '/'
-    MLG_CHECKV(path.size() + 1 <= StringStorageType::kMaxLength,
+    MLG_CHECK(path.size() + 1 <= StringStorageType::kMaxLength,
         "Directory path is too long: {}",
         path);
-    MLG_CHECKV(HasValidComponents(path, StringStorageType::kMaxLength),
+    MLG_CHECK(HasValidComponents(path, StringStorageType::kMaxLength),
         "Invalid directory path: {}",
         path);
 
     // Add the trailing '/' to the directory path
-    MLG_CHECKV(path.size() + 1 <= StringStorageType::kMaxLength,
+    MLG_CHECK(path.size() + 1 <= StringStorageType::kMaxLength,
         "Directory path is too long: {}",
         path);
 
@@ -198,7 +198,7 @@ DirectoryPath::GetParentPath(const std::string_view path)
     const std::string_view withoutSlash =
         path.ends_with('/') ? path.substr(0, path.size() - 1) : path;
 
-    MLG_CHECKV(HasValidComponents(withoutSlash, FilePath::StringStorageType::kMaxLength),
+    MLG_CHECK(HasValidComponents(withoutSlash, FilePath::StringStorageType::kMaxLength),
         "Invalid file path: {}",
         path);
 
@@ -230,7 +230,7 @@ Result<FilePath>
 DirectoryPath::Join(const std::string_view file) const
 {
     auto relativeFile = RelativeFilePath::Create(file);
-    MLG_CHECKV(relativeFile, "Failed to create relative file path: {}", file);
+    MLG_CHECK(relativeFile, "Failed to create relative file path: {}", file);
     return Join(*relativeFile);
 }
 
@@ -271,7 +271,7 @@ Join(const DirectoryPath& directory, const RelativeFilePath& file)
         return FilePath(file.m_Value);
     }
 
-    MLG_CHECKV(directoryView.size() <= FilePath::StringStorageType::kMaxLength - fileView.size(),
+    MLG_CHECK(directoryView.size() <= FilePath::StringStorageType::kMaxLength - fileView.size(),
         "Joined file path is too long: {}{}",
         directoryView,
         fileView);

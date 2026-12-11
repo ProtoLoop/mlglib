@@ -55,8 +55,8 @@ System::CreateTask::~CreateTask() = default;
 Result<std::unique_ptr<System>>
 System::CreateTask::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECKV(m_Impl, "Task result already consumed");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
+    MLG_CHECK(m_Impl, "Task result already consumed");
 
     auto gpuHelperResult = m_GpuHelperTask.Take();
     MLG_CHECK(gpuHelperResult, "Failed create GpuHelper");
@@ -74,7 +74,7 @@ System::CreateTask::Take()
 Result<>
 System::CreateTask::OnStart(const std::string_view appName)
 {
-    MLG_CHECKV(m_Stage == Stage::None, "Task is already in progress");
+    MLG_CHECK(m_Stage == Stage::None, "Task is already in progress");
 
     // Set the initial stage to failed to ensure that any early exit will mark the task as failed.
     m_Stage = Stage::Failed;

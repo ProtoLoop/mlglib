@@ -8,7 +8,7 @@
 
 namespace
 {
-/// Lets failure-path tests check the Result after MLG_CHECKV reports an assertion.
+/// Lets failure-path tests check the Result after MLG_CHECK reports an assertion.
 class IgnorePathAssertions final
 {
 public:

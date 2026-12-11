@@ -10,7 +10,7 @@ MipImage::Create(
     const uint32_t w, const uint32_t h, const TextureFormat& format, std::vector<std::byte>&& bytes)
 {
     MLG_CHECK(!format.IsUnknown(), "Unknown texture format");
-    MLG_CHECKV(format.CheckDimensions(w, h, 1));
+    MLG_CHECK(format.CheckDimensions(w, h, 1));
     MLG_CHECK(bytes.size() == format.GetBlockAlignedSizeofData(w, h),
         "Byte data size does not match expected dimensions and format");
 
@@ -22,7 +22,7 @@ MipImage::Create(
     const uint32_t w, const uint32_t h, const TextureFormat& format, StbDataPtr&& stbData)
 {
     MLG_CHECK(!format.IsUnknown(), "Unknown texture format");
-    MLG_CHECKV(format.CheckDimensions(w, h, 1));
+    MLG_CHECK(format.CheckDimensions(w, h, 1));
     MLG_CHECK(stbData, "Byte data cannot be empty");
 
     return MipImage(w, h, format, std::move(stbData));
@@ -33,9 +33,9 @@ MipImage::Resize(const uint32_t newWidth, const uint32_t newHeight) const
 {
     const TextureFormat& format = GetFormat();
 
-    MLG_CHECKV(format == TextureFormat::GetRGBA(), "Only RGBA format is supported for resizing");
-    MLG_CHECKV(format.CheckDimensions(newWidth, newHeight, 1));
-    MLG_CHECKV(newWidth != GetWidth() || newHeight != GetHeight(),
+    MLG_CHECK(format == TextureFormat::GetRGBA(), "Only RGBA format is supported for resizing");
+    MLG_CHECK(format.CheckDimensions(newWidth, newHeight, 1));
+    MLG_CHECK(newWidth != GetWidth() || newHeight != GetHeight(),
         "New dimensions must be different from the original dimensions");
 
     const size_t byteCount = static_cast<size_t>(newWidth) * newHeight * format.GetChannelCount();
@@ -112,12 +112,12 @@ MipMapChain::Create(BoundedVector<MipImage>&& mipmaps)
 
     for(const MipImage& mip : mipmaps)
     {
-        MLG_CHECKV(mip.GetFormat() == format, "All mipmaps must have the same format");
-        MLG_CHECKV(mip.GetWidth() == mipW, "Unexpected mip width: {}", mip.GetWidth());
-        MLG_CHECKV(mip.GetHeight() == mipH, "Unexpected mip height: {}", mip.GetHeight());
+        MLG_CHECK(mip.GetFormat() == format, "All mipmaps must have the same format");
+        MLG_CHECK(mip.GetWidth() == mipW, "Unexpected mip width: {}", mip.GetWidth());
+        MLG_CHECK(mip.GetHeight() == mipH, "Unexpected mip height: {}", mip.GetHeight());
 
         const size_t expectedSize = format.GetBlockAlignedSizeofData(mipW, mipH);
-        MLG_CHECKV(mip.GetBytes().size() == expectedSize,
+        MLG_CHECK(mip.GetBytes().size() == expectedSize,
             "Unexpected mip byte size: {} (expected: {})",
             mip.GetBytes().size(),
             expectedSize);

@@ -328,7 +328,7 @@ public:
         const wgpu::BindGroupLayout& layout,
         const std::string_view label) const 
     {
-        MLG_CHECKV(Validate(m_Bindings), "Invalid bind group resources");
+        MLG_CHECK(Validate(m_Bindings), "Invalid bind group resources");
         return detail::CreateBindGroup(gpuDevice, layout, m_BindGroupEntries, label);
     }
 

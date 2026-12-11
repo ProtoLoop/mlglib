@@ -96,14 +96,14 @@ CreateMaterialProperties(const GpuHelper& gpuHelper,
     const std::span materialRsrcs = resourceBundle.GetResources<MaterialResource>();
     const std::span textureRsrcs = resourceBundle.GetResources<TextureResource>();
 
-    MLG_CHECKV(textures.size() == textureRsrcs.size(), "Texture count mismatch");
+    MLG_CHECK(textures.size() == textureRsrcs.size(), "Texture count mismatch");
 
     std::vector<GpuMaterialProperties> materialProperties;
     materialProperties.reserve(materialRsrcs.size());
 
     for(const MaterialResource& mtlRsrc : materialRsrcs)
     {
-        MLG_CHECKV(mtlRsrc.BaseTextureIndex == ResourceBundle::kInvalidIndex
+        MLG_CHECK(mtlRsrc.BaseTextureIndex == ResourceBundle::kInvalidIndex
                 || mtlRsrc.BaseTextureIndex < textures.size(),
             "Invalid base texture index");
 
@@ -264,7 +264,7 @@ View::Render(const Dimension2d& dstExtents)
 {
     MLG_SCOPED_TIMER("View.Render");
 
-    MLG_CHECKV(dstExtents.GetWidth() > 0 && dstExtents.GetHeight() > 0,
+    MLG_CHECK(dstExtents.GetWidth() > 0 && dstExtents.GetHeight() > 0,
         "Invalid destination extents: {},{}",
         dstExtents.GetWidth(),
         dstExtents.GetHeight());
@@ -343,7 +343,7 @@ View::Composite(const GpuRenderTarget& target)
 Result<>
 View::Composite(const GpuRenderTarget& target, const Rect& dstRect)
 {
-    MLG_CHECKV(m_RenderAttachments, "Color pass attachments are not valid");
+    MLG_CHECK(m_RenderAttachments, "Color pass attachments are not valid");
 
     MLG_CHECK(m_CompositorPass->SetSourceRenderTarget(m_RenderAttachments->RenderTarget));
 
@@ -632,12 +632,12 @@ View::CreateTask::CreateTask(System& system,
 Result<std::unique_ptr<View>>
 View::CreateTask::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECKV(!m_Consumed, "Task result already consumed");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
+    MLG_CHECK(!m_Consumed, "Task result already consumed");
 
     m_Consumed = true;
 
-    MLG_CHECKV(m_TextureFetcher, "Texture fetcher is not valid");
+    MLG_CHECK(m_TextureFetcher, "Texture fetcher is not valid");
     auto textures = m_TextureFetcher->Take();
     MLG_CHECK(textures, "Failed to fetch textures");
 

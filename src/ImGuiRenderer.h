@@ -35,7 +35,7 @@ public:
         static_assert(std::is_invocable_r_v<Result<>, Func>,
             "renderFunc must be callable with signature Result<> func()");
 
-        MLG_CHECKV(m_Context, "ImGuiRenderer is not initialized");
+        MLG_CHECK(m_Context, "ImGuiRenderer is not initialized");
 
         MLG_CHECK(NewFrame(target));
 

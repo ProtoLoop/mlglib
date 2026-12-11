@@ -85,7 +85,7 @@ WorldFromScreenPoint(const Frustum& localFrustum,
     return world.xyz() / world.w;
 }
 
-/// Lets failure-path tests check the Result after MLG_CHECKV reports an assertion.
+/// Lets failure-path tests check the Result after MLG_CHECK reports an assertion.
 class IgnoreFrustumAssertions final
 {
 public:

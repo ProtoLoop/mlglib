@@ -341,7 +341,7 @@ CollectIndices(const CgltfPrimitiveAttributes& attrs)
         }
     }
 
-    MLG_CHECKV(indices.size() % 3 == 0,
+    MLG_CHECK(indices.size() % 3 == 0,
         "Index count must be a multiple of three for triangle primitives");
 
     // Change winding from CCW to CW.
@@ -362,7 +362,7 @@ GenerateNormals(std::span<Vertex> vertices, std::span<const VertexIndex> indices
         v.normal = { 0.0f, 0.0f, 0.0f };
     }
 
-    MLG_CHECKV(indices.size() % 3 == 0,
+    MLG_CHECK(indices.size() % 3 == 0,
         "Index count must be a multiple of three for triangle primitives");
 
     for(size_t i = 0; i < indices.size(); i += 3)
@@ -526,12 +526,12 @@ CollectNode(
     if(srcNode.mesh)
     {
         modelDef = modelCollection.GetModel(srcNode.mesh);
-        MLG_CHECKV(modelDef, "Mesh not found in modelCollection");
+        MLG_CHECK(modelDef, "Mesh not found in modelCollection");
     }
 
     const SceneDefs::NameString modelName = modelDef ? modelDef->Name : SceneDefs::NameString{};
 
-    MLG_CHECKV(!modelDef || !modelName.empty(), "Model name must not be empty");
+    MLG_CHECK(!modelDef || !modelName.empty(), "Model name must not be empty");
 
     std::vector<ChildNodeDef> childNodes;
     childNodes.reserve(srcNode.children_count);

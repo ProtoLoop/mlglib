@@ -133,8 +133,8 @@ static_assert(InputMapper::kMaxKeyButtons >= SDL_SCANCODE_COUNT,
 Result<>
 InputMapper::AddActionMappings(const std::span<const ActionMapping> mappings)
 {
-    MLG_CHECKV(mappings.size() <= m_SortedActionMappings.capacity());
-    MLG_CHECKV(m_SortedActionMappings.capacity() - m_SortedActionMappings.size() >= mappings.size());
+    MLG_CHECK(mappings.size() <= m_SortedActionMappings.capacity());
+    MLG_CHECK(m_SortedActionMappings.capacity() - m_SortedActionMappings.size() >= mappings.size());
 
     // Aborts on failure.
     ValidateMappingsOrAbort(mappings);
@@ -148,7 +148,7 @@ InputMapper::AddActionMappings(const std::span<const ActionMapping> mappings)
         const auto it = std::ranges::lower_bound(m_SortedActionMappings, mapping, less);
         const bool found = it != m_SortedActionMappings.end() && equalTo(*it, mapping);
 
-        MLG_CHECKV(!found, "Duplicate action mapping found: \"{}\"", std::string_view(mapping.ActionId));
+        MLG_CHECK(!found, "Duplicate action mapping found: \"{}\"", std::string_view(mapping.ActionId));
     }
 
     // Sort first by InputTrigger, then by ActionId.

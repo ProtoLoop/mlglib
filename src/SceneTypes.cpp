@@ -185,7 +185,7 @@ CameraNode::GetWsTransform() const
 Result<>
 CameraNode::SetProjection(const Projection::Perspective& projection)
 {
-    MLG_CHECKV(Frustum::ValidateProjection(projection));
+    MLG_CHECK(Frustum::ValidateProjection(projection));
     m_ProjectionSettings = projection;
     return Result<>::Ok;
 }
@@ -193,7 +193,7 @@ CameraNode::SetProjection(const Projection::Perspective& projection)
 Result<>
 CameraNode::SetProjection(const Projection::Orthographic& projection)
 {
-    MLG_CHECKV(Frustum::ValidateProjection(projection));
+    MLG_CHECK(Frustum::ValidateProjection(projection));
     m_ProjectionSettings = projection;
     return Result<>::Ok;
 }
@@ -201,7 +201,7 @@ CameraNode::SetProjection(const Projection::Orthographic& projection)
 Result<Frustum>
 CameraNode::CreateFrustum(const float aspectRatio) const
 {
-    MLG_CHECKV(aspectRatio > 0.0f, "Aspect ratio must be positive");
+    MLG_CHECK(aspectRatio > 0.0f, "Aspect ratio must be positive");
 
     return std::visit(
         [aspectRatio](auto& settings) -> Result<Frustum>

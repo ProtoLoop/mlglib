@@ -218,8 +218,8 @@ public:
 
     static Result<GpuBuffer> Create(wgpu::Device gpuDevice, wgpu::Buffer buffer)
     {
-        MLG_CHECKV(gpuDevice, "Invalid wgpu::Device");
-        MLG_CHECKV(buffer, "Invalid wgpu::Buffer");
+        MLG_CHECK(gpuDevice, "Invalid wgpu::Device");
+        MLG_CHECK(buffer, "Invalid wgpu::Buffer");
 
         return GpuBuffer(std::move(gpuDevice), std::move(buffer));
     }

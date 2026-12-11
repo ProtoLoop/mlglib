@@ -7,7 +7,7 @@
 Result<RigidBodyIdentifier>
 RigidBodyIdentifier::Create(const b3BodyId bodyId)
 {
-    MLG_CHECKV(b3Body_IsValid(bodyId), "Node does not have a valid body id");
+    MLG_CHECK(b3Body_IsValid(bodyId), "Node does not have a valid body id");
     return RigidBodyIdentifier(bodyId);
 }
 
@@ -26,7 +26,7 @@ b3BodyId RigidBodyIdentifier::GetBodyId() const
 Result<WorldIdentifier>
 WorldIdentifier::Create(const b3WorldId worldId)
 {
-    MLG_CHECKV(b3World_IsValid(worldId), "Node does not have a valid world id");
+    MLG_CHECK(b3World_IsValid(worldId), "Node does not have a valid world id");
     return WorldIdentifier(worldId);
 }
 

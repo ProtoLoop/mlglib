@@ -70,9 +70,9 @@ CoopTaskBatch::CoopTaskBatch(std::vector<ICoopTask*> tasks)
 Result<>
 CoopTaskBatch::OnStart()
 {
-    MLG_CHECKV(Stage::None == m_Stage, "Task is already in progress");
+    MLG_CHECK(Stage::None == m_Stage, "Task is already in progress");
 
-    MLG_CHECKV(!m_Tasks.empty(), "No tasks provided");
+    MLG_CHECK(!m_Tasks.empty(), "No tasks provided");
 
     for(size_t i = 0; i < m_Tasks.size();)
     {

@@ -128,9 +128,9 @@ TextureLoader::TextureLoader(const GpuHelper& gpuHelper,
 Result<wgpu::Texture>
 TextureLoader::Take()
 {
-    MLG_CHECKV(!IsRunning(), "Task is not complete");
+    MLG_CHECK(!IsRunning(), "Task is not complete");
     MLG_CHECK(Stage::Succeeded == m_Stage, "Task failed");
-    MLG_CHECKV(m_Texture, "Texture is not valid");
+    MLG_CHECK(m_Texture, "Texture is not valid");
 
     wgpu::Texture texture = m_Texture;
     m_Texture = nullptr; // Invalidate the texture so it can only be taken once
@@ -240,7 +240,7 @@ TextureLoader::Commit()
         m_Container = std::monostate{};
     };
 
-    MLG_CHECKV(m_StagingBuffer, "Invalid staging buffer");
+    MLG_CHECK(m_StagingBuffer, "Invalid staging buffer");
 
     wgpu::CommandEncoder commandEncoder = m_CommandEncoder;
     if(!commandEncoder)
@@ -400,7 +400,7 @@ Result<TextureLoader::StbContainer>
 TextureLoader::StbContainer::Create(std::vector<std::byte>&& buffer)
 {
     // stb takes image size as an int.  Make sure we don't overflow.
-    MLG_CHECKV(buffer.size() <= std::numeric_limits<int>::max(),
+    MLG_CHECK(buffer.size() <= std::numeric_limits<int>::max(),
         "Texture size exceeds maximum size for stb_image: {} > {}",
         buffer.size(),
         std::numeric_limits<int>::max());

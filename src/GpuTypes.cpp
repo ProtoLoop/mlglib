@@ -36,7 +36,7 @@ GpuTextureStagingBuffer::GpuTextureStagingBuffer(const GpuHelper& gpuHelper,
 Result<std::span<std::byte>>
 GpuTextureStagingBuffer::GetMappedRange()
 {
-    MLG_CHECKV(m_StagingBuffer, "Invalid staging buffer");
+    MLG_CHECK(m_StagingBuffer, "Invalid staging buffer");
 
     return m_MappedMemory;
 }
@@ -44,12 +44,12 @@ GpuTextureStagingBuffer::GetMappedRange()
 Result<>
 GpuTextureStagingBuffer::StageBytes(const std::span<const std::byte> srcBytes)
 {
-    MLG_CHECKV(m_StagingBuffer, "Invalid staging buffer");
-    MLG_CHECKV(!srcBytes.empty(), "Source byte span is empty");
+    MLG_CHECK(m_StagingBuffer, "Invalid staging buffer");
+    MLG_CHECK(!srcBytes.empty(), "Source byte span is empty");
 
     const size_t expectedSize = m_Format.GetTotalSizeofMipData(m_Width, m_Height, m_MipCount);
 
-    MLG_CHECKV(expectedSize == srcBytes.size(),
+    MLG_CHECK(expectedSize == srcBytes.size(),
         "Source byte size does not match expected size: {} != {}",
         srcBytes.size(),
         expectedSize);
@@ -70,12 +70,12 @@ Result<>
 GpuTextureStagingBuffer::StageMipBytes(const uint32_t mipLevel,
     const std::span<const std::byte> srcBytes)
 {
-    MLG_CHECKV(m_StagingBuffer, "Invalid staging buffer");
-    MLG_CHECKV(mipLevel < m_MipCount, "Mip index out of range");
+    MLG_CHECK(m_StagingBuffer, "Invalid staging buffer");
+    MLG_CHECK(mipLevel < m_MipCount, "Mip index out of range");
 
     const uint32_t width = std::max(m_Width >> mipLevel, 1u);
     const uint32_t height = std::max(m_Height >> mipLevel, 1u);
-    MLG_CHECKV(srcBytes.size() == m_Format.GetBlockAlignedSizeofData(width, height),
+    MLG_CHECK(srcBytes.size() == m_Format.GetBlockAlignedSizeofData(width, height),
         "Source mip byte size does not match expected size");
 
     const size_t dstOffset = m_Format.GetTotalSizeofMipDataWithPadding(m_Width,
@@ -86,7 +86,7 @@ GpuTextureStagingBuffer::StageMipBytes(const uint32_t mipLevel,
         m_Format.GetBlockAlignedSizeofDataWithPadding(width, height, GpuHelper::kTextureStrideAlignment);
     auto mappedRangeResult = GetMappedRange();
     MLG_CHECK(mappedRangeResult, "Failed to get mapped range");
-    MLG_CHECKV(dstOffset <= mappedRangeResult->size()
+    MLG_CHECK(dstOffset <= mappedRangeResult->size()
             && dstSize <= mappedRangeResult->size() - dstOffset,
         "Mip exceeds mapped memory size");
 
@@ -141,11 +141,11 @@ GpuTextureStagingBuffer::Commit(const wgpu::CommandEncoder& cmdEncoder)
         m_MappedMemory = {};
     };
 
-    MLG_CHECKV(m_StagingBuffer, "Invalid staging buffer");
+    MLG_CHECK(m_StagingBuffer, "Invalid staging buffer");
 
     m_StagingBuffer.Unmap();
 
-    MLG_CHECKV(!m_Format.IsUnknown(), "Unknown texture format: {}", m_Format.GetName());
+    MLG_CHECK(!m_Format.IsUnknown(), "Unknown texture format: {}", m_Format.GetName());
 
     const wgpu::TextureDescriptor desc //
         {

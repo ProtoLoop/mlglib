@@ -73,7 +73,7 @@ public:
     /// If OnStart() fails or calls SetComplete(), the task is complete when Start() returns.
     Result<> Start(StartParams... params)
     {
-        MLG_CHECKV(!WasStarted(), "Task has already been started.");
+        MLG_CHECK(!WasStarted(), "Task has already been started.");
 
         SetRunning();
 

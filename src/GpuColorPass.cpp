@@ -295,8 +295,8 @@ GpuColorPass::CreateTask::CreateTask(const GpuHelper& gpuHelper, FileFetcher& fi
 Result<std::unique_ptr<GpuColorPass>>
 GpuColorPass::CreateTask::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECKV(!m_Consumed, "Task result already consumed");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
+    MLG_CHECK(!m_Consumed, "Task result already consumed");
 
     m_Consumed = true;
 
@@ -325,12 +325,12 @@ GpuColorPass::CreateTask::OnStart()
 {
     MLG_DEBUG("Creating color pass...");
 
-    MLG_CHECKV(Stage::None == m_Stage, "Task has already been started");
+    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
 
     m_Stage = Stage::Failed;
 
     auto shaderPath = DirectoryPath::GetCurrentDirectory().Join(ShaderPath);
-    MLG_CHECKV(shaderPath,
+    MLG_CHECK(shaderPath,
         "Failed to construct shader path: {}/{}",
         DirectoryPath::GetCurrentDirectory(),
         ShaderPath);
@@ -390,8 +390,8 @@ GpuColorPass::GpuColorPass(const GpuHelper& gpuHelper,
 Result<>
 GpuColorPass::SetGeometryBuffers(const GpuVertexBuffer& vertices, const GpuIndexBuffer& indices)
 {
-    MLG_CHECKV(vertices.IsValid(), "Invalid vertices buffer");
-    MLG_CHECKV(indices.IsValid(), "Invalid indices buffer");
+    MLG_CHECK(vertices.IsValid(), "Invalid vertices buffer");
+    MLG_CHECK(indices.IsValid(), "Invalid indices buffer");
 
     m_Vertices = vertices;
     m_Indices = indices;
@@ -460,7 +460,7 @@ GpuColorPass::Execute(std::span<MeshInstance> meshes,
 {
     MLG_SCOPED_TIMER("GpuColorPass.Execute")
 
-    MLG_CHECKV(m_RenderAttachments,
+    MLG_CHECK(m_RenderAttachments,
         "Render attachments are not valid - forget to call SetRenderAttachments()?");
 
     auto renderPassResult = CreateRenderPassEncoder(cmdEncoder);
@@ -603,7 +603,7 @@ GpuColorPass::CreateMaterialBindGroup(const wgpu::Texture& texture,
     const GpuMaterialConstantsBuffer& materialConstants,
     const std::string_view name) const
 {
-    MLG_CHECKV(m_OpaquePipeline, "Pipeline is not valid");
+    MLG_CHECK(m_OpaquePipeline, "Pipeline is not valid");
 
     auto bgHelperResult = BindGroup2Helper::Create(texture, m_TextureSampler, materialConstants);
     MLG_CHECK(bgHelperResult, "Failed to create bind group 2");
@@ -611,7 +611,7 @@ GpuColorPass::CreateMaterialBindGroup(const wgpu::Texture& texture,
     auto bgResult = bgHelperResult->CreateBindGroup(m_GpuHelper->GetDevice(),
         m_OpaquePipeline.GetBindGroupLayout(2),
         name);
-    MLG_CHECKV(bgResult, "Failed to create bind group 2");
+    MLG_CHECK(bgResult, "Failed to create bind group 2");
 
     return bgResult;
 }
@@ -623,25 +623,25 @@ GpuColorPass::EnsureBindGroups()
 {
     if(!m_BindGroup0)
     {
-        MLG_CHECKV(m_BindGroup0Helper, "BindGroup 0 not valid - forget to call SetBindGroups()?");
-        MLG_CHECKV(m_OpaquePipeline, "Pipeline is not valid");
+        MLG_CHECK(m_BindGroup0Helper, "BindGroup 0 not valid - forget to call SetBindGroups()?");
+        MLG_CHECK(m_OpaquePipeline, "Pipeline is not valid");
 
         const auto bgResult = m_BindGroup0Helper->CreateBindGroup(m_GpuHelper->GetDevice(),
             m_OpaquePipeline.GetBindGroupLayout(0),
             "GpuColorPass::BindGroup0");
-        MLG_CHECKV(bgResult, "Failed to create bind group 0");
+        MLG_CHECK(bgResult, "Failed to create bind group 0");
         m_BindGroup0 = *bgResult;
     }
     
     if(!m_BindGroup1)
     {
-        MLG_CHECKV(m_BindGroup1Helper, "BindGroup 1 not valid - forget to call SetBindGroups()?");
-        MLG_CHECKV(m_OpaquePipeline, "Pipeline is not valid");
+        MLG_CHECK(m_BindGroup1Helper, "BindGroup 1 not valid - forget to call SetBindGroups()?");
+        MLG_CHECK(m_OpaquePipeline, "Pipeline is not valid");
 
         const auto bgResult = m_BindGroup1Helper->CreateBindGroup(m_GpuHelper->GetDevice(),
             m_OpaquePipeline.GetBindGroupLayout(1),
             "GpuColorPass::BindGroup1");
-        MLG_CHECKV(bgResult, "Failed to create bind group 1");
+        MLG_CHECK(bgResult, "Failed to create bind group 1");
         m_BindGroup1 = *bgResult;
     }    
 
@@ -651,15 +651,15 @@ GpuColorPass::EnsureBindGroups()
 Result<wgpu::RenderPassEncoder>
 GpuColorPass::CreateRenderPassEncoder(const wgpu::CommandEncoder& cmdEncoder)
 {
-    MLG_CHECKV(m_Vertices, "Vertex buffer not set - forget to call SetGeometryBuffers()?");
-    MLG_CHECKV(m_Indices, "Index buffer not set - forget to call SetGeometryBuffers()?");
-    MLG_CHECKV(m_RenderAttachments,
+    MLG_CHECK(m_Vertices, "Vertex buffer not set - forget to call SetGeometryBuffers()?");
+    MLG_CHECK(m_Indices, "Index buffer not set - forget to call SetGeometryBuffers()?");
+    MLG_CHECK(m_RenderAttachments,
         "Render attachments are not valid - forget to call SetRenderAttachments()?");
 
-    MLG_CHECKV(m_RenderAttachments->RenderTarget->GetFormat() == GpuHelper::kRenderTargetFormat,
+    MLG_CHECK(m_RenderAttachments->RenderTarget->GetFormat() == GpuHelper::kRenderTargetFormat,
         "Unexpected render target format");
 
-    MLG_CHECKV(EnsureBindGroups());
+    MLG_CHECK(EnsureBindGroups());
 
     const wgpu::RenderPassColorAttachment attachment //
         {

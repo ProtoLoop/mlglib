@@ -16,9 +16,9 @@ ShaderFetcher::ShaderFetcher(const GpuHelper& gpuHelper, FileFetcher& fileFetche
 Result<wgpu::ShaderModule>
 ShaderFetcher::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task has not succeeded");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task has not succeeded");
 
-    MLG_CHECKV(m_ShaderModule, "Shader module already consumed");
+    MLG_CHECK(m_ShaderModule, "Shader module already consumed");
 
     wgpu::ShaderModule shaderModule = m_ShaderModule;
     m_ShaderModule = nullptr; // Invalidate the shader module so it can only be taken once
@@ -33,7 +33,7 @@ ShaderFetcher::OnStart(const FilePath& path)
 {
     MLG_LOG_SCOPE(path);
 
-    MLG_CHECKV(Stage::None == m_Stage, "Task has already been started");
+    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
 
     MLG_DEBUG("Loading shader...");
 

@@ -144,7 +144,7 @@ private:
 Result<>
 TranslucentApp::OnStart(System& system)
 {
-    MLG_CHECKV(Stage::None == m_Stage, "Task has already been started");
+    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
 
     m_Stage = Stage::Stopped;
 

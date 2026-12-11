@@ -264,8 +264,8 @@ CollectMeshDefs(const std::span<const ModelDef> modelDefs)
     for(const ModelDef& modelDef : modelDefs)
     {
         const size_t meshCount = modelDef.MeshDefs.size();
-        MLG_CHECKV(meshCount > 0, "Model has no meshes: {}", modelDef.Name);
-        MLG_CHECKV(!safeint::AddWillOverflow(count, meshCount, kMaxMeshCount),
+        MLG_CHECK(meshCount > 0, "Model has no meshes: {}", modelDef.Name);
+        MLG_CHECK(!safeint::AddWillOverflow(count, meshCount, kMaxMeshCount),
             "Mesh count overflow: {}",
             modelDef.Name);
 
@@ -290,9 +290,9 @@ CollectMeshDefs(const std::span<const ModelDef> modelDefs)
 Result<StringResource>
 AddString(StringLookup& stringResourceMap, std::vector<char>& chars, const std::string_view str)
 {
-    MLG_CHECKV(!str.empty(), "String is empty");
+    MLG_CHECK(!str.empty(), "String is empty");
 
-    MLG_CHECKV(!stringResourceMap.contains(str), "String already exists: {}", str);
+    MLG_CHECK(!stringResourceMap.contains(str), "String already exists: {}", str);
 
     const size_t strLen = str.length();
     const size_t charIndex = chars.size();
@@ -303,7 +303,7 @@ AddString(StringLookup& stringResourceMap, std::vector<char>& chars, const std::
             .Length = static_cast<IndexType>(strLen),
         };
 
-    MLG_CHECKV(!safeint::AddWillOverflow(charIndex, strLen, kMaxCharCount),
+    MLG_CHECK(!safeint::AddWillOverflow(charIndex, strLen, kMaxCharCount),
         "Character buffer overflow: {}",
         str);
 
@@ -315,7 +315,7 @@ AddString(StringLookup& stringResourceMap, std::vector<char>& chars, const std::
             static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
         });
 
-    MLG_CHECKV(stringResourceMap.size() < kMaxStringCount, "String count out of range: {}", str);
+    MLG_CHECK(stringResourceMap.size() < kMaxStringCount, "String count out of range: {}", str);
     stringResourceMap.emplace(str, sr);
 
     return sr;
@@ -365,7 +365,7 @@ CollectTextures(const std::span<const MeshDef* const> meshDefs,
     const StringLookup& stringIndexMap,
     const ResourceBundleBuilder::Options& options)
 {
-    MLG_CHECKV(0 == (options.TextureEncodings & ~TextureResourceEncoding::All),
+    MLG_CHECK(0 == (options.TextureEncodings & ~TextureResourceEncoding::All),
         "Invalid texture encodings specified: {:#08b}",
         options.TextureEncodings);
 
@@ -404,7 +404,7 @@ CollectTextures(const std::span<const MeshDef* const> meshDefs,
                 .Encodings = options.TextureEncodings,
             };
 
-        MLG_CHECKV(textureIndexMap.size() < kMaxTextureCount, "Texture index out of range");
+        MLG_CHECK(textureIndexMap.size() < kMaxTextureCount, "Texture index out of range");
 
         // Index will be filled later
         textureIndexMap.emplace(texPath, texRsrc);
@@ -445,7 +445,7 @@ CollectMaterials(const std::span<const MeshDef* const> meshDefs,
             if(!texPath.empty())
             {
                 auto it = textureIndexMap.find(texPath);
-                MLG_CHECKV(it != textureIndexMap.end(), "Texture not found: {}", texPath);
+                MLG_CHECK(it != textureIndexMap.end(), "Texture not found: {}", texPath);
                 const IndexEntry<TextureResource>& entry = it->second;
                 baseTextureIndex = static_cast<IndexType>(entry.Index);
             }
@@ -459,7 +459,7 @@ CollectMaterials(const std::span<const MeshDef* const> meshDefs,
                     .Roughness = materialDef.Roughness,
                 };
 
-            MLG_CHECKV(materialIndexMap.size() < kMaxMaterialCount, "Material index out of range");
+            MLG_CHECK(materialIndexMap.size() < kMaxMaterialCount, "Material index out of range");
 
             // Index will be filled later
             materialIndexMap.emplace(meshDef->MaterialDef, materialResource);
@@ -485,8 +485,8 @@ CollectVertices(const std::span<const MeshDef* const> meshDefs)
     for(const MeshDef* meshDef : meshDefs)
     {
         const size_t vtxCount = meshDef->Vertices.size();
-        MLG_CHECKV(vtxCount > 0, "Vertex count must be greater than zero");
-        MLG_CHECKV(!safeint::AddWillOverflow(count, vtxCount, kMaxVertexCount),
+        MLG_CHECK(vtxCount > 0, "Vertex count must be greater than zero");
+        MLG_CHECK(!safeint::AddWillOverflow(count, vtxCount, kMaxVertexCount),
             "Vertex count overflow");
         count += vtxCount;
     }
@@ -509,8 +509,8 @@ CollectIndices(const std::span<const MeshDef* const> meshDefs)
     for(const MeshDef* meshDef : meshDefs)
     {
         const size_t idxCount = meshDef->Indices.size();
-        MLG_CHECKV(idxCount >= 3, "Index count must be at least three");
-        MLG_CHECKV(!safeint::AddWillOverflow(count, idxCount, kMaxIndexCount),
+        MLG_CHECK(idxCount >= 3, "Index count must be at least three");
+        MLG_CHECK(!safeint::AddWillOverflow(count, idxCount, kMaxIndexCount),
             "Index count overflow");
         count += idxCount;
     }
@@ -522,7 +522,7 @@ CollectIndices(const std::span<const MeshDef* const> meshDefs)
     {
         for(const VertexIndex index : meshDef->Indices)
         {
-            MLG_CHECKV(index < meshDef->Vertices.size(), "Invalid vertex index");
+            MLG_CHECK(index < meshDef->Vertices.size(), "Invalid vertex index");
         }
 
         indices.append_range(meshDef->Indices);
@@ -535,7 +535,7 @@ Result<std::vector<MeshResource>>
 CollectMeshes(const std::span<const MeshDef* const> meshDefs,
     const MaterialLookup& materialIndexMap)
 {
-    MLG_CHECKV(meshDefs.size() <= kMaxMeshCount, "Mesh count out of range");
+    MLG_CHECK(meshDefs.size() <= kMaxMeshCount, "Mesh count out of range");
 
     std::vector<MeshResource> meshes;
     meshes.reserve(meshDefs.size());
@@ -549,7 +549,7 @@ CollectMeshes(const std::span<const MeshDef* const> meshDefs,
             BoundingBox::FromVertices(meshDef->Vertices, meshDef->Indices);
 
         const auto it = materialIndexMap.find(meshDef->MaterialDef);
-        MLG_CHECKV(it != materialIndexMap.end(), "Material not found");
+        MLG_CHECK(it != materialIndexMap.end(), "Material not found");
         const IndexEntry<MaterialResource>& entry = it->second;
 
         // At this point vertices/indices/materials have been confirmed to not
@@ -568,9 +568,9 @@ CollectMeshes(const std::span<const MeshDef* const> meshDefs,
             };
         meshes.push_back(mesh);
 
-        MLG_CHECKV(!safeint::AddWillOverflow(indexIndex, indexCount, kMaxIndexCount),
+        MLG_CHECK(!safeint::AddWillOverflow(indexIndex, indexCount, kMaxIndexCount),
             "Index count overflow");
-        MLG_CHECKV(!safeint::AddWillOverflow(vertexIndex, vertexCount, kMaxVertexCount),
+        MLG_CHECK(!safeint::AddWillOverflow(vertexIndex, vertexCount, kMaxVertexCount),
             "Vertex count overflow");
 
         indexIndex += indexCount;
@@ -602,7 +602,7 @@ CollectModels(const std::span<const ModelDef> modelDefs, const std::span<const M
         // exceed the max, so no checking is needed.
         const size_t meshCount = modelDef.MeshDefs.size();
 
-        MLG_CHECKV(meshCount > 0, "Model has no meshes: {}", modelDef.Name);
+        MLG_CHECK(meshCount > 0, "Model has no meshes: {}", modelDef.Name);
 
         const std::span meshSpan = meshes.subspan(meshIndex, meshCount);
 
@@ -614,9 +614,9 @@ CollectModels(const std::span<const ModelDef> modelDefs, const std::span<const M
 
         const std::string_view modelName = modelDef.Name;
 
-        MLG_CHECKV(!modelName.empty(), "Model name is empty");
+        MLG_CHECK(!modelName.empty(), "Model name is empty");
 
-        MLG_CHECKV(!modelIndexMap.contains(modelName), "Duplicate model name: {}", modelName);
+        MLG_CHECK(!modelIndexMap.contains(modelName), "Duplicate model name: {}", modelName);
 
         const ModelResource model //
             {
@@ -625,7 +625,7 @@ CollectModels(const std::span<const ModelDef> modelDefs, const std::span<const M
                 .BoundingBox = boundingBox,
             };
 
-        MLG_CHECKV(modelIndexMap.size() < kMaxModelCount, "Model index out of range");
+        MLG_CHECK(modelIndexMap.size() < kMaxModelCount, "Model index out of range");
 
         // Index will be filled later
         modelIndexMap.emplace(modelName, model);
@@ -663,7 +663,7 @@ CollectModelInstances(const std::span<const FlatNodeDef> flatNodeDefs,
                 flatNodeDef.NodeDefPtr);
         if(hasModel)
         {
-            MLG_CHECKV(!safeint::AddWillOverflow(count, 1uz, kMaxModelInstanceCount),
+            MLG_CHECK(!safeint::AddWillOverflow(count, 1uz, kMaxModelInstanceCount),
                 "Model instance count overflow");
             ++count;
         }
@@ -684,7 +684,7 @@ CollectModelInstances(const std::span<const FlatNodeDef> flatNodeDefs,
                 {
                     const ModelRef& modelRef = *optModel;
                     auto it = modelIndexMap.find(modelRef.Name);
-                    MLG_CHECKV(it != modelIndexMap.end(), "Model not found: {}", modelRef.Name);
+                    MLG_CHECK(it != modelIndexMap.end(), "Model not found: {}", modelRef.Name);
                     const IndexEntry<ModelResource>& modelEntry = it->second;
 
                     const size_t modelIdx = modelEntry.Index;
@@ -781,7 +781,7 @@ CollectColliders(const std::span<const RootNodeDef> nodeDefs)
         if(nodeDef.Body)
         {
             const size_t colliderCount = nodeDef.Body->Colliders.size();
-            MLG_CHECKV(!safeint::AddWillOverflow(count, colliderCount, kMaxColliderCount),
+            MLG_CHECK(!safeint::AddWillOverflow(count, colliderCount, kMaxColliderCount),
                 "Collider count overflow");
             count += colliderCount;
         }
@@ -797,7 +797,7 @@ CollectColliders(const std::span<const RootNodeDef> nodeDefs)
             continue;
         }
 
-        MLG_CHECKV(!body->Colliders.empty(), "Rigid body has no colliders");
+        MLG_CHECK(!body->Colliders.empty(), "Rigid body has no colliders");
 
         for(const ColliderDef& colliderDef : body->Colliders)
         {
@@ -824,7 +824,7 @@ CollectRigidBodies(const std::span<const RootNodeDef> nodeDefs)
     {
         if(nodeDef.Body)
         {
-            MLG_CHECKV(!safeint::AddWillOverflow(count, 1uz, kMaxRigidBodyCount),
+            MLG_CHECK(!safeint::AddWillOverflow(count, 1uz, kMaxRigidBodyCount),
                 "Rigid body count overflow");
             ++count;
         }
@@ -846,7 +846,7 @@ CollectRigidBodies(const std::span<const RootNodeDef> nodeDefs)
 
         const size_t colliderCount = body->Colliders.size();
 
-        MLG_CHECKV(colliderCount > 0, "Rigid body has no colliders");
+        MLG_CHECK(colliderCount > 0, "Rigid body has no colliders");
 
         const RigidBodyResource rigidBody //
             {
@@ -885,7 +885,7 @@ CollectCameras(const std::span<const FlatNodeDef> flatNodeDefs)
 
         if(hasCamera)
         {
-            MLG_CHECKV(!safeint::AddWillOverflow(count, 1uz, kMaxCameraCount),
+            MLG_CHECK(!safeint::AddWillOverflow(count, 1uz, kMaxCameraCount),
                 "Camera count overflow");
             ++count;
         }
@@ -992,7 +992,7 @@ CollectLights(const std::span<const FlatNodeDef> flatNodeDefs)
 
         if(hasLight)
         {
-            MLG_CHECKV(!safeint::AddWillOverflow(count, 1uz, kMaxLightCount),
+            MLG_CHECK(!safeint::AddWillOverflow(count, 1uz, kMaxLightCount),
                 "Light count overflow");
             ++count;
         }
@@ -1041,7 +1041,7 @@ CollectSceneNodes(const std::span<const FlatNodeDef> flatNodeDefs,
             static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
         });
 
-    MLG_CHECKV(flatNodeDefs.size() <= kMaxSceneNodeCount, "Scene node count out of range");
+    MLG_CHECK(flatNodeDefs.size() <= kMaxSceneNodeCount, "Scene node count out of range");
 
     sceneNodes.reserve(flatNodeDefs.size());
 
@@ -1051,7 +1051,7 @@ CollectSceneNodes(const std::span<const FlatNodeDef> flatNodeDefs,
             [&](const auto* nodeDef) -> Result<>
             {
                 auto it = stringIndexMap.find(nodeDef->Name);
-                MLG_CHECKV(it != stringIndexMap.end(), "Node name not found: {}", nodeDef->Name);
+                MLG_CHECK(it != stringIndexMap.end(), "Node name not found: {}", nodeDef->Name);
 
                 const auto& stringRsrc = it->second;
                 const size_t childCount = nodeDef->Children.size();
@@ -1130,11 +1130,11 @@ Result<>
 AppendSpan(const std::span<const T> span, std::vector<std::byte>& buffer)
 {
     const Header* header = GetHeader(buffer);
-    MLG_CHECKV(header != nullptr, "Header is not initialized");
+    MLG_CHECK(header != nullptr, "Header is not initialized");
 
     const std::span bytes = AsBytes(span);
 
-    MLG_CHECKV(!safeint::AddWillOverflow(buffer.size(),
+    MLG_CHECK(!safeint::AddWillOverflow(buffer.size(),
                    bytes.size(),
                    static_cast<size_t>(header->TotalSize)),
         "Appending span exceeds bundle capacity");
@@ -1362,7 +1362,7 @@ ResourceBundleBuilder::AppendResources(const std::span<const RsrcType> items)
 
     Header* h = GetHeader();
 
-    MLG_CHECKV(h != nullptr, "Header is not initialized");
+    MLG_CHECK(h != nullptr, "Header is not initialized");
     MLG_ASSERT(h->*HeaderFields<RsrcType>::Offset == kInvalidOffset,
         "{} already appended",
         HeaderFields<RsrcType>::Name);
@@ -1442,7 +1442,7 @@ ResourceBundleBuilder::Build(const SceneDef& sceneDef, const Options& options)
         const size_t remaining = kMaxBundleSize - totalSize;
 
         MLG_CHECK(pad <= remaining, "Padding size exceeds maximum bundle size");
-        MLG_CHECKV((remaining - pad) / sizeof(ValueType) >= container.size(),
+        MLG_CHECK((remaining - pad) / sizeof(ValueType) >= container.size(),
             "Collection size would overflow maximum allowable size");
 
         const size_t byteSizeOfCollection = (container.size() * sizeof(ValueType)) + pad;
@@ -1533,7 +1533,7 @@ Result<ResourceBundle>
 ResourceBundle::LoadTask::Take()
 {
     MLG_CHECK(!IsRunning(), "Task is still running");
-    MLG_CHECKV(m_Result, "Result is not available");
+    MLG_CHECK(m_Result, "Result is not available");
 
     Result<ResourceBundle> result = std::move(*m_Result);
     m_Result = {};

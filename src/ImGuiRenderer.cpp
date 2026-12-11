@@ -14,7 +14,7 @@ ImGuiRenderer::Create(const GpuHelper& gpuHelper)
     IMGUI_CHECKVERSION();
     ImGuiContext* context = ImGui::CreateContext();
 
-    MLG_CHECKV(context, "Failed to create ImGui context");
+    MLG_CHECK(context, "Failed to create ImGui context");
 
     ImGuiIO& io = ImGui::GetIO();
     (void)io;
@@ -62,7 +62,7 @@ ImGuiRenderer::~ImGuiRenderer()
 Result<>
 ImGuiRenderer::NewFrame(const GpuRenderTarget& target) const
 {
-    MLG_CHECKV(m_Context, "ImGuiRenderer is not initialized");
+    MLG_CHECK(m_Context, "ImGuiRenderer is not initialized");
 
     ImGui_ImplWGPU_NewFrame();
     ImGui_ImplSDL3_NewFrame();
@@ -86,7 +86,7 @@ ImGuiRenderer::NewFrame(const GpuRenderTarget& target) const
 Result<>
 ImGuiRenderer::Composite(const wgpu::Device& gpuDevice, const GpuRenderTarget& target) const
 {
-    MLG_CHECKV(m_Context, "ImGuiRenderer is not initialized");
+    MLG_CHECK(m_Context, "ImGuiRenderer is not initialized");
 
     MLG_SCOPED_TIMER("ImGuiRenderer.Render");
 

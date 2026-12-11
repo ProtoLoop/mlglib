@@ -89,8 +89,8 @@ GpuTransformPass::CreateTask::CreateTask(const GpuHelper& gpuHelper, FileFetcher
 Result<std::unique_ptr<GpuTransformPass>>
 GpuTransformPass::CreateTask::Take()
 {
-    MLG_CHECKV(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECKV(!m_Consumed, "Task result already consumed");
+    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
+    MLG_CHECK(!m_Consumed, "Task result already consumed");
 
     m_Consumed = true;
 
@@ -112,12 +112,12 @@ GpuTransformPass::CreateTask::OnStart()
 {
     MLG_DEBUG("Creating transform pass...");
 
-    MLG_CHECKV(Stage::None == m_Stage, "Task has already been started");
+    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
 
     m_Stage = Stage::Failed;
 
     auto shaderPath = DirectoryPath::GetCurrentDirectory().Join(ShaderPath);
-    MLG_CHECKV(shaderPath,
+    MLG_CHECK(shaderPath,
         "Failed to construct shader path: {}/{}",
         DirectoryPath::GetCurrentDirectory(),
         ShaderPath);
@@ -220,7 +220,7 @@ GpuTransformPass::Execute(const wgpu::CommandEncoder& cmdEncoder)
 
     const wgpu::ComputePassEncoder computePass = std::move(*computePassResult);
 
-    MLG_CHECKV(m_BindGroup0Helper, "Bind group is not valid - forget to call SetBindGroups()?");
+    MLG_CHECK(m_BindGroup0Helper, "Bind group is not valid - forget to call SetBindGroups()?");
     const GpuWorldTransformBuffer& worldTransforms =
         m_BindGroup0Helper->GetResource<GpuWorldTransformBuffer>();
     const size_t instanceCount = worldTransforms.Count();
@@ -243,27 +243,27 @@ GpuTransformPass::EnsureBindGroups()
 {
     if(!m_BindGroup0)
     {
-        MLG_CHECKV(m_BindGroup0Helper,
+        MLG_CHECK(m_BindGroup0Helper,
             "BindGroup 0 parameters are not valid - forget to call SetBindGroups()?");
-        MLG_CHECKV(m_Pipeline, "Pipeline is not valid");
+        MLG_CHECK(m_Pipeline, "Pipeline is not valid");
 
         const auto bgResult = m_BindGroup0Helper->CreateBindGroup(m_GpuHelper->GetDevice(),
             m_Pipeline.GetBindGroupLayout(0),
             "GpuTransformPass::BindGroup0");
-        MLG_CHECKV(bgResult, "Failed to create bind group 0");
+        MLG_CHECK(bgResult, "Failed to create bind group 0");
 
         m_BindGroup0 = *bgResult;
     }
 
     if(!m_BindGroup1)
     {
-        MLG_CHECKV(m_BindGroup1Helper,
+        MLG_CHECK(m_BindGroup1Helper,
             "BindGroup 1 parameters are not valid - forget to call SetBindGroups()?");
 
         const auto bgResult = m_BindGroup1Helper->CreateBindGroup(m_GpuHelper->GetDevice(),
             m_Pipeline.GetBindGroupLayout(1),
             "GpuTransformPass::BindGroup1");
-        MLG_CHECKV(bgResult, "Failed to create bind group 1");
+        MLG_CHECK(bgResult, "Failed to create bind group 1");
 
         m_BindGroup1 = *bgResult;
     }
@@ -276,7 +276,7 @@ GpuTransformPass::CreateComputePassEncoder(const wgpu::CommandEncoder& cmdEncode
 {
     MLG_CHECK(EnsureBindGroups());
 
-    MLG_CHECKV(m_BindGroup0Helper,
+    MLG_CHECK(m_BindGroup0Helper,
         "Bind group 0 parameters are not valid - forget to call SetBindGroups()?");
 
     const GpuWorldTransformBuffer& worldTransforms =

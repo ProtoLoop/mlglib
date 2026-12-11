@@ -97,31 +97,31 @@ CookDirs::FromArgs(const CmdLineArgs& args)
     {
         std::error_code ec;
         inDir = std::filesystem::current_path(ec);
-        MLG_CHECKV(!ec, "Failed to get current working directory: {}", ec.message());
+        MLG_CHECK(!ec, "Failed to get current working directory: {}", ec.message());
     }
 
     const std::filesystem::path outDir = args.OutputDir;
 
-    MLG_CHECKV(!outDir.empty(), "Output directory is not specified");
+    MLG_CHECK(!outDir.empty(), "Output directory is not specified");
 
     std::error_code ec;
     std::filesystem::create_directory(outDir, ec);
 
-    MLG_CHECKV(!ec, "Failed to create output directory: {}", ec.message());
+    MLG_CHECK(!ec, "Failed to create output directory: {}", ec.message());
 
     ec.clear();
 
     const std::filesystem::file_status outDirStatus = std::filesystem::status(outDir, ec);
 
-    MLG_CHECKV(!ec, "Failed to get status of output directory: {}", ec.message());
+    MLG_CHECK(!ec, "Failed to get status of output directory: {}", ec.message());
 
     ec.clear();
 
-    MLG_CHECKV(std::filesystem::exists(outDirStatus),
+    MLG_CHECK(std::filesystem::exists(outDirStatus),
         "Output directory does not exist: {}",
         outDir.string());
 
-    MLG_CHECKV(std::filesystem::is_directory(outDirStatus),
+    MLG_CHECK(std::filesystem::is_directory(outDirStatus),
         "Output path is not a directory: {}",
         outDir.string());
 
@@ -139,7 +139,7 @@ Result<>
 WriteFile(const std::filesystem::path& path, std::span<ByteSpan> byteSpans)
 {
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-    MLG_CHECKV(stream.is_open(), "Failed to open output file: {}", path.string());
+    MLG_CHECK(stream.is_open(), "Failed to open output file: {}", path.string());
 
     for(const ByteSpan byteSpan : byteSpans)
     {
@@ -150,11 +150,11 @@ WriteFile(const std::filesystem::path& path, std::span<ByteSpan> byteSpans)
 
         stream.write(static_cast<const char*>(p), static_cast<std::streamsize>(byteSpan.size()));
 
-        MLG_CHECKV(stream.good(), "Failed to write output file: {}", path.string());
+        MLG_CHECK(stream.good(), "Failed to write output file: {}", path.string());
     }
 
     stream.close();
-    MLG_CHECKV(!stream.fail(), "Failed to close output file: {}", path.string());
+    MLG_CHECK(!stream.fail(), "Failed to close output file: {}", path.string());
 
     return Result<>::Ok;
 }
@@ -167,27 +167,27 @@ LoadRawTexture(const CookDirs& cookDirs, const std::string_view path)
 
     const std::filesystem::path fullPath = (cookDirs.InputDir / path);
     std::ifstream stream(fullPath, std::ios::binary);
-    MLG_CHECKV(stream.is_open(), "Failed to open image file for reading: {}", fullPath.string());
+    MLG_CHECK(stream.is_open(), "Failed to open image file for reading: {}", fullPath.string());
 
     std::error_code ec;
     const uintmax_t fileSize = std::filesystem::file_size(fullPath, ec);
-    MLG_CHECKV(!ec, "Failed to get image file size: {}", ec.message());
+    MLG_CHECK(!ec, "Failed to get image file size: {}", ec.message());
 
-    MLG_CHECKV(fileSize > 0, "Image file is empty: {}", fullPath.string());
+    MLG_CHECK(fileSize > 0, "Image file is empty: {}", fullPath.string());
 
     // Make sure the file size fits within an int for stb_image.
-    MLG_CHECKV(fileSize <= static_cast<uintmax_t>(std::numeric_limits<int>::max()),
+    MLG_CHECK(fileSize <= static_cast<uintmax_t>(std::numeric_limits<int>::max()),
         "Image file too large: {}",
         fullPath.string());
 
     std::vector<char> fileData;
 
-    MLG_CHECKV(fileSize <= fileData.max_size(), "Image file too large: {}", fullPath.string());
+    MLG_CHECK(fileSize <= fileData.max_size(), "Image file too large: {}", fullPath.string());
 
     fileData.resize(static_cast<size_t>(fileSize));
 
     stream.read(fileData.data(), static_cast<std::streamsize>(fileData.size()));
-    MLG_CHECKV(stream.good(), "Failed to read image file: {}", fullPath.string());
+    MLG_CHECK(stream.good(), "Failed to read image file: {}", fullPath.string());
 
     stream.close();
 
@@ -203,14 +203,14 @@ LoadRawTexture(const CookDirs& cookDirs, const std::string_view path)
         &imgChannelsInFile,
         kDesiredChannels);
 
-    MLG_CHECKV(imgData, "Failed to decode image: {}", stbi_failure_reason());
+    MLG_CHECK(imgData, "Failed to decode image: {}", stbi_failure_reason());
 
     StbDataPtr stbData(imgData);
 
     const uint32_t uImgWidth = static_cast<uint32_t>(imgWidth);
     const uint32_t uImgHeight = static_cast<uint32_t>(imgHeight);
 
-    MLG_CHECKV(imgWidth > 0 && imgHeight > 0,
+    MLG_CHECK(imgWidth > 0 && imgHeight > 0,
         "Invalid image dimensions: {}x{}",
         imgWidth,
         imgHeight);
@@ -228,7 +228,7 @@ WriteTexture(const CookDirs& cookDirs, const std::string_view path, const MipMap
     // Ensure the output directory exists before writing the texture.
     std::error_code ec;
     std::filesystem::create_directories(dstPath.parent_path(), ec);
-    MLG_CHECKV(!ec, "Failed to create output directory: {}", ec.message());
+    MLG_CHECK(!ec, "Failed to create output directory: {}", ec.message());
 
     MLG_INFO("Writing: {} -> {}...", srcPath.string(), dstPath.string());
 

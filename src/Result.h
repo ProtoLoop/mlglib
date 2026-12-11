@@ -148,5 +148,3 @@ private:
     {                                                                                              \
         return Result<>::Error;                                                                    \
     }
-
-#define MLG_CHECKV MLG_CHECK

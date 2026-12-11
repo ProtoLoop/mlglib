@@ -229,7 +229,7 @@ MainLoop()
         scene.Update(elapsedSeconds);
 
         auto target = gpuHelper.GetSwapChainTexture();
-        MLG_CHECKV(target, "Failed to get swap chain texture");
+        MLG_CHECK(target, "Failed to get swap chain texture");
 
         MLG_CHECK(view.Render(gpuHelper.GetScreenDimensions()));
         MLG_CHECK(view.Composite(*target));
