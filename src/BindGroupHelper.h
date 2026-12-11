@@ -33,7 +33,7 @@ struct BufferBinding
 
     /// Returns a bind group entry for this buffer binding at the specified slot.
     /// The slot corresponds to the binding index in the bind group.
-    wgpu::BindGroupEntry MakeBindGroupEntry(ResourceType buffer, const uint32_t slot) const
+    wgpu::BindGroupEntry MakeBindGroupEntry(const ResourceType& buffer, const uint32_t slot) const
     {
         return wgpu::BindGroupEntry //
             {

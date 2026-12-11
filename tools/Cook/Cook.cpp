@@ -63,7 +63,7 @@ struct CookTextureWorkerParams
 void
 Usage()
 {
-    std::cout << "Usage: cook -i <input file> -o <output directory>" << std::endl;
+    std::cout << "Usage: cook -i <input file> -o <output directory>" << '\n';
 }
 
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
@@ -395,7 +395,7 @@ Cook(const CmdLineArgs& args, ThreadPool& threadPool)
 
         if(!threadPool.Enqueue(CookTextureWorker, &params))
         {
-            params.Result = Result<>::Fail;
+            params.Result = Result<>::Error;
             params.Latch->count_down();
         }
     }

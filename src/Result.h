@@ -1,119 +1,152 @@
 #pragma once
 
 #include "AssertHelper.h"
-#include "Log.h"
 
-#include <variant>
+#include <expected>
+#include <functional>
 
-struct ResultFail final
-{
-};
+template<typename T = void>
+class [[nodiscard]] Result;
 
-struct ResultOk final
-{
-};
-
-/// Representation of a result that can either be a value of type T or an Error.
-template<typename SuccessType = ResultOk, typename ErrorType = ResultFail>
-class [[nodiscard]] Result final
+template<>
+class [[nodiscard]] Result<void>
 {
 public:
-    static constexpr ResultOk Ok;
+    struct OkType
+    {
+    };
 
-    static constexpr ResultFail Fail;
+    struct ErrorType
+    {
+    };
+    static constexpr OkType Ok{};
+    static constexpr ErrorType Error{};
 
     Result() = default;
+
     // NOLINTNEXTLINE(google-explicit-constructor)
-    Result(const SuccessType& value)
-        : m_Value(value)
-    {
-    }
+    Result(ErrorType) {}
+
     // NOLINTNEXTLINE(google-explicit-constructor)
-    Result(SuccessType&& value)
-        : m_Value(std::move(value))
+    Result(OkType)
+        : m_Value(true)
     {
     }
+
     // NOLINTNEXTLINE(google-explicit-constructor)
-    Result(const ErrorType& error)
-        : m_Value(error)
-    {
-    }
-    // NOLINTNEXTLINE(google-explicit-constructor)
-    Result(ErrorType&& error)
-        : m_Value(std::move(error))
-    {
-    }
-
-    Result(const Result& other) = default;
-    Result(Result&&) = default;
-    Result& operator=(const Result&) = default;
-    Result& operator=(Result&&) = default;
-    ~Result() = default;
-
-    constexpr SuccessType& Value() &
-    {
-        MLG_ASSERT(*this, "Attempted to access value of a failed Result");
-        return std::get<SuccessType>(m_Value);
-    }
-
-    constexpr const SuccessType& Value() const&
-    {
-        MLG_ASSERT(*this, "Attempted to access value of a failed Result");
-        return std::get<SuccessType>(m_Value);
-    }
-
-    constexpr SuccessType&& Value() &&
-    {
-        MLG_ASSERT(*this, "Attempted to access value of a failed Result");
-        return std::move(std::get<SuccessType>(m_Value));
-    }
-
-    constexpr const SuccessType&& Value() const&&
-    {
-        MLG_ASSERT(*this, "Attempted to access value of a failed Result");
-        return std::move(std::get<SuccessType>(m_Value));
-    }
-
-    constexpr SuccessType& operator*() & { return Value(); }
-    constexpr const SuccessType& operator*() const& { return Value(); }
-    constexpr SuccessType&& operator*() && { return std::move(Value()); }
-    constexpr const SuccessType&& operator*() const&& { return std::move(Value()); }
-    constexpr SuccessType* operator->() { return &Value(); }
-    constexpr const SuccessType* operator->() const { return &Value(); }
-
-    constexpr SuccessType operator->()
-        requires std::is_pointer_v<SuccessType>
-    {
-        return Value();
-    }
-    constexpr SuccessType operator->() const
-        requires std::is_pointer_v<SuccessType>
-    {
-        return Value();
-    }
-
-    bool Succeeded() const { return std::holds_alternative<SuccessType>(m_Value); }
-    bool Failed() const { return !Succeeded(); }
-
-    void Reset() { m_Value = ErrorType{}; }
-
-    explicit operator bool() const { return std::holds_alternative<SuccessType>(m_Value); }
+    operator bool() const { return m_Value; }
 
 private:
-    std::variant<ErrorType, SuccessType> m_Value;
+    bool m_Value{ false };
 };
 
-#define MLG_CHECK(expr, ...)                                                                       \
-    while(!static_cast<bool>(expr))                                                                \
-    {                                                                                              \
-        __VA_OPT__(MLG_ERROR(__VA_ARGS__));                                                        \
-        return Result<>::Fail;                                                                     \
+template<typename T>
+class [[nodiscard]] Result<T&>
+{
+    using Storage = std::expected<std::reference_wrapper<T>, Result<>::ErrorType>;
+
+    static constexpr std::unexpected<Result<>::ErrorType> Error{ Result<>::Error };
+
+public:
+    using value_type = T;
+    using reference = T&;
+    using const_reference = const T&;
+    using pointer = T*;
+    using const_pointer = const T*;
+
+    Result() = default;
+
+    /// Borrows an existing object without extending its lifetime.
+    /// Deducing U through U& rejects rvalues, even when T is const.
+    /// Requiring U* to convert to T* rejects conversions that create temporaries.
+    template<typename U>
+    // Exclude Result itself from being used as U
+        requires(!std::is_same_v<std::remove_cvref_t<U>, Result>)
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    Result(U& value)
+        : m_Value(std::ref(value))
+    {
+        static_assert(std::convertible_to<U*, T*>,
+            "Result<T&> requires a compatible lvalue without temporary conversion");
     }
 
-// Like MLG_CHECK but also calls verify and pops an assert if false.
-#define MLG_CHECKV(expr, ...)                                                                      \
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    Result(Result<>::ErrorType)
+        : m_Value(Error)
+    {
+    }
+
+    explicit operator bool() const { return m_Value.has_value(); }
+    reference Value() { return m_Value.value(); }
+    const_reference Value() const { return m_Value.value(); }
+
+    pointer operator->() { return &m_Value.value().get(); }
+    const_pointer operator->() const { return &m_Value.value().get(); }
+
+    reference operator*() { return m_Value.value().get(); }
+    const_reference operator*() const { return m_Value.value().get(); }
+
+    void Reset() { m_Value = Error; }
+
+private:
+    Storage m_Value{ Error };
+};
+
+template<typename T>
+class [[nodiscard]] Result
+{
+    using Storage = std::expected<T, Result<>::ErrorType>;
+
+    static constexpr std::unexpected<Result<>::ErrorType> Error{ Result<>::Error };
+
+public:
+    using value_type = T;
+    using reference = T&;
+    using const_reference = const T&;
+    using pointer = T*;
+    using const_pointer = const T*;
+
+    Result() = default;
+
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    Result(const T& value)
+        requires std::is_copy_constructible_v<T>
+        : m_Value(std::in_place, value)
+    {
+    }
+
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    Result(T&& value)
+        : m_Value(std::in_place, std::move(value))
+    {
+    }
+
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    Result(Result<>::ErrorType)
+        : m_Value(Error)
+    {
+    }
+
+    explicit operator bool() const { return m_Value.has_value(); }
+    reference Value() { return m_Value.value(); }
+    const_reference Value() const { return m_Value.value(); }
+
+    pointer operator->() { return &m_Value.value(); }
+    const_pointer operator->() const { return &m_Value.value(); }
+
+    reference operator*() { return m_Value.value(); }
+    const_reference operator*() const { return m_Value.value(); }
+
+    void Reset() { m_Value = Error; }
+
+private:
+    Storage m_Value{ Error };
+};
+
+#define MLG_CHECK(expr, ...)                                                                        \
     while(!MLG_VERIFY(expr __VA_OPT__(, ) __VA_ARGS__))                                            \
     {                                                                                              \
-        __VA_OPT__(MLG_ERROR(__VA_ARGS__));                                                        \
-        return Result<>::Fail;                                                                     \
+        return Result<>::Error;                                                                    \
     }
+
+#define MLG_CHECKV MLG_CHECK

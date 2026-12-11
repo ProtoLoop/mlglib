@@ -52,14 +52,14 @@ Level::CreateTask::CreateTask(System& system, SceneDef&& sceneDef)
 
 Level::CreateTask::CreateTask(System& system, BundleParams bundleParams)
     : m_System(&system),
-      m_Params(std::move(bundleParams)),
+      m_Params(bundleParams),
       m_Stage(Stage::StartFromBundleParams)
 {
 }
 
 Level::CreateTask::CreateTask(System& system, GltfParams gltfParams)
     : m_System(&system),
-      m_Params(std::move(gltfParams)),
+      m_Params(gltfParams),
       m_Stage(Stage::StartFromGltfParams)
 {
 }
@@ -315,7 +315,7 @@ Level::CreateTask::GetPath() const
         return std::get<GltfParams>(m_Params).Path;
     }
 
-    return Result<>::Fail;
+    return Result<>::Error;
 }
 
 Result<>

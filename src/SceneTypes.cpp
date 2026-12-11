@@ -209,7 +209,7 @@ CameraNode::CreateFrustum(const float aspectRatio) const
             if constexpr(std::is_same_v<std::decay_t<decltype(settings)>, std::monostate>)
             {
                 MLG_ERROR("Projection settings not specified");
-                return Result<>::Fail;
+                return Result<>::Error;
             }
             else
             {

@@ -129,7 +129,7 @@ GpuTextureStagingBuffer::Commit()
 }
 
 Result<wgpu::Texture>
-GpuTextureStagingBuffer::Commit(wgpu::CommandEncoder cmdEncoder)
+GpuTextureStagingBuffer::Commit(const wgpu::CommandEncoder& cmdEncoder)
 {
     MLG_DEFER
     {
@@ -163,7 +163,7 @@ GpuTextureStagingBuffer::Commit(wgpu::CommandEncoder cmdEncoder)
             .sampleCount = 1,
         };
 
-    const wgpu::Texture texture = m_GpuHelper->GetDevice().CreateTexture(&desc);
+    wgpu::Texture texture = m_GpuHelper->GetDevice().CreateTexture(&desc);
     MLG_CHECK(texture, "Failed to create texture");
 
     const uint32_t blockDimension = m_Format.GetBlockDimension();

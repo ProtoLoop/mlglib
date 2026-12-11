@@ -2,8 +2,6 @@
 
 #include "FilePath.h"
 
-#include <utility>
-
 namespace
 {
 bool
@@ -185,7 +183,7 @@ DirectoryPath::Create(const std::string_view path)
 
     auto fixedPath = StringStorageType::Format("{}/", path);
 
-    return DirectoryPath(std::move(fixedPath));
+    return DirectoryPath(fixedPath);
 }
 
 Result<DirectoryPath>
@@ -278,8 +276,8 @@ Join(const DirectoryPath& directory, const RelativeFilePath& file)
         directoryView,
         fileView);
 
-    FilePath::StringStorageType joinedPath =
+    const FilePath::StringStorageType joinedPath =
         FilePath::StringStorageType::Format("{}{}", directoryView, fileView);
 
-    return FilePath(std::move(joinedPath));
+    return FilePath(joinedPath);
 }

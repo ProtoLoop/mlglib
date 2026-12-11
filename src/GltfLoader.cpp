@@ -447,7 +447,7 @@ CollectModels(const std::span<CgltfMeshData> gltfMeshes)
                 {
                     .Vertices = std::move(*vertices),
                     .Indices = std::move(*indices),
-                    .MaterialDef = std::move(*mtlDef),
+                    .MaterialDef = *mtlDef,
                 };
 
             meshDefs.push_back(std::move(meshDef));

@@ -281,7 +281,7 @@ TextureLoader::BeginDecode()
             if constexpr(std::is_same_v<T, std::monostate>)
             {
                 MLG_ERROR("Texture container is empty");
-                return Result<>::Fail;
+                return Result<>::Error;
             }
             else
             {
@@ -324,7 +324,7 @@ TextureLoader::Decode(void* userData)
             if constexpr(std::is_same_v<T, std::monostate>)
             {
                 MLG_ERROR("Texture container is empty");
-                loader->m_DecodeResult = Result<>::Fail;
+                loader->m_DecodeResult = Result<>::Error;
             }
             else
             {

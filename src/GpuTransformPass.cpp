@@ -286,7 +286,7 @@ GpuTransformPass::CreateComputePassEncoder(const wgpu::CommandEncoder& cmdEncode
     MLG_CHECK(worldTransforms.GetSize() <= clipSpaceTransforms.GetSize(),
         "The ClipSpaceTransforms buffer must be at least as big as the WorldTransforms buffer");
 
-    const wgpu::ComputePassEncoder computePass = cmdEncoder.BeginComputePass();
+    wgpu::ComputePassEncoder computePass = cmdEncoder.BeginComputePass();
     MLG_CHECK(computePass, "Failed to begin compute pass");
 
     computePass.SetPipeline(m_Pipeline);

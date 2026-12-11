@@ -36,7 +36,7 @@ CreatePipelineLayout(const wgpu::Device& gpuDevice)
             .bindGroupLayouts = &bindGroupLayouts[0],
         };
 
-    const wgpu::PipelineLayout pipelineLayout = gpuDevice.CreatePipelineLayout(&pipelineLayoutDesc);
+    wgpu::PipelineLayout pipelineLayout = gpuDevice.CreatePipelineLayout(&pipelineLayoutDesc);
     MLG_CHECK(pipelineLayout, "Failed to create shadow pipeline layout");
 
     return pipelineLayout;
@@ -380,7 +380,7 @@ GpuShadowPass::CreateRenderPassEncoder(const wgpu::CommandEncoder& cmdEncoder)
             .depthStencilAttachment = &depthStencilAttachment,
         };
 
-    const wgpu::RenderPassEncoder renderPass = cmdEncoder.BeginRenderPass(&renderPassDesc);
+    wgpu::RenderPassEncoder renderPass = cmdEncoder.BeginRenderPass(&renderPassDesc);
     MLG_CHECK(renderPass, "Failed to begin render pass");
 
     {

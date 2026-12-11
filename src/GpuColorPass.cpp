@@ -56,7 +56,7 @@ CreatePipelineLayout(const wgpu::Device& gpuDevice)
             .bindGroupLayouts = &bindGroupLayouts[0],
         };
 
-    const wgpu::PipelineLayout pipelineLayout = gpuDevice.CreatePipelineLayout(&pipelineLayoutDesc);
+    wgpu::PipelineLayout pipelineLayout = gpuDevice.CreatePipelineLayout(&pipelineLayoutDesc);
     MLG_CHECK(pipelineLayout, "Failed to create color pipeline layout");
 
     return pipelineLayout;
@@ -608,7 +608,7 @@ GpuColorPass::CreateMaterialBindGroup(const wgpu::Texture& texture,
     auto bgHelperResult = BindGroup2Helper::Create(texture, m_TextureSampler, materialConstants);
     MLG_CHECK(bgHelperResult, "Failed to create bind group 2");
 
-    const auto bgResult = bgHelperResult->CreateBindGroup(m_GpuHelper->GetDevice(),
+    auto bgResult = bgHelperResult->CreateBindGroup(m_GpuHelper->GetDevice(),
         m_OpaquePipeline.GetBindGroupLayout(2),
         name);
     MLG_CHECKV(bgResult, "Failed to create bind group 2");
@@ -689,7 +689,7 @@ GpuColorPass::CreateRenderPassEncoder(const wgpu::CommandEncoder& cmdEncoder)
             .depthStencilAttachment = &depthStencilAttachment,
         };
 
-    const wgpu::RenderPassEncoder renderPass = cmdEncoder.BeginRenderPass(&renderPassDesc);
+    wgpu::RenderPassEncoder renderPass = cmdEncoder.BeginRenderPass(&renderPassDesc);
     MLG_CHECK(renderPass, "Failed to begin render pass");
 
     {

@@ -32,7 +32,7 @@ CreateSampler(const wgpu::Device& gpuDevice)
             .maxAnisotropy = 1,
         };
 
-    const wgpu::Sampler sampler = gpuDevice.CreateSampler(&samplerDesc);
+    wgpu::Sampler sampler = gpuDevice.CreateSampler(&samplerDesc);
     MLG_CHECK(sampler, "Failed to create sampler");
 
     return sampler;
@@ -57,7 +57,7 @@ CreatePipelineLayout(const wgpu::Device& gpuDevice)
             .bindGroupLayouts = &bindGroupLayouts[0],
         };
 
-    const wgpu::PipelineLayout pipelineLayout = gpuDevice.CreatePipelineLayout(&pipelineLayoutDesc);
+    wgpu::PipelineLayout pipelineLayout = gpuDevice.CreatePipelineLayout(&pipelineLayoutDesc);
     MLG_CHECK(pipelineLayout, "Failed to create pipeline layout");
     return pipelineLayout;
 }
@@ -388,7 +388,7 @@ GpuCompositorPass::CreateRenderPassEncoder(
             .colorAttachments = &attachment,
         };
 
-    const wgpu::RenderPassEncoder renderPass = cmdEncoder.BeginRenderPass(&renderPassDesc);
+    wgpu::RenderPassEncoder renderPass = cmdEncoder.BeginRenderPass(&renderPassDesc);
     MLG_CHECK(renderPass, "Failed to begin render pass");
 
     renderPass.SetPipeline(m_Pipeline);

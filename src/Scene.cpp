@@ -34,7 +34,7 @@ AttachShapeToBody(const b3BodyId bodyId, const Mass& mass, const ColliderResourc
             break;
         default:
             MLG_ERROR("Invalid collision type");
-            return Result<>::Fail;
+            return Result<>::Error;
     }
 
     constexpr float pi = std::numbers::pi_v<float>;
@@ -101,7 +101,7 @@ AttachShapeToBody(const b3BodyId bodyId, const Mass& mass, const ColliderResourc
     }
 
     MLG_ERROR("Invalid bounding volume type");
-    return Result<>::Fail;
+    return Result<>::Error;
 }
 
 Result<RigidBodyIdentifier>
@@ -124,7 +124,7 @@ CreateRigidBody(const RigidBodyResource& rigidBodyRsrc,
             break;
         default:
             MLG_ERROR("Invalid motion type for rigid body");
-            return Result<>::Fail;
+            return Result<>::Error;
     }
 
     const Vec3f& pos = localTransform.T;
@@ -434,7 +434,7 @@ CollectCameraNodes(const ResourceBundle& resourceBundle, const std::span<SceneNo
             break;
             default:
                 MLG_ERROR("Unknown projection type");
-                return Result<>::Fail;
+                return Result<>::Error;
                 break;
         }
     }

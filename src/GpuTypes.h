@@ -48,7 +48,7 @@ public:
     /// Commits staged bytes to the GPU texture using the provided command encoder.
     /// The caller is responsible submitting the result command buffer to the GPU.
     /// After calling this function, the staging buffer's mapped memory is no longer valid.
-    Result<wgpu::Texture> Commit(wgpu::CommandEncoder cmdEncoder);
+    Result<wgpu::Texture> Commit(const wgpu::CommandEncoder& cmdEncoder);
 
 private:
     friend class GpuHelper;
@@ -85,6 +85,7 @@ public:
     // to the copy ctor and assignment operator.
 
     GpuTextureTarget(GpuTextureTarget&& other) noexcept
+        //NOLINTNEXTLINE(performance-move-constructor-init)
         : GpuTextureTarget(static_cast<const GpuTextureTarget&>(other))
     {
     }
@@ -142,6 +143,7 @@ public:
     // to the copy ctor and assignment operator.
 
     GpuSimpleBuffer(GpuSimpleBuffer&& other) noexcept
+        //NOLINTNEXTLINE(performance-move-constructor-init)
         : GpuSimpleBuffer(static_cast<const GpuSimpleBuffer&>(other))
     {
     }
@@ -205,6 +207,7 @@ public:
     // to the copy ctor and assignment operator.
 
     GpuBuffer(GpuBuffer&& other) noexcept
+        //NOLINTNEXTLINE(performance-move-constructor-init)
         : GpuBuffer(static_cast<const GpuBuffer&>(other))
     {
     }

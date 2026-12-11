@@ -401,7 +401,7 @@ RequestAdapterCb(wgpu::RequestAdapterStatus status,
     if(status != wgpu::RequestAdapterStatus::Success)
     {
         MLG_ERROR("RequestAdapter failed: {}", std::string_view(message.data, message.length));
-        requestData->Result = Result<>::Fail;
+        requestData->Result = Result<>::Error;
     }
     else
     {
@@ -420,7 +420,7 @@ RequestDeviceCb(wgpu::RequestDeviceStatus status,
     if(status != wgpu::RequestDeviceStatus::Success)
     {
         MLG_ERROR("RequestDevice failed: {}", std::string_view(message.data, message.length));
-        requestData->Result = Result<>::Fail;
+        requestData->Result = Result<>::Error;
     }
     else
     {
@@ -527,7 +527,7 @@ GpuHelper::CreateTask::OnStart(const std::string_view appName)
 
     auto window = CreateSdlWindow(appName);
     MLG_CHECK(window);
-    m_Window = std::move(*window);
+    m_Window = *window;
 
 #if defined(__APPLE__)
     SDL_MetalView metalView = SDL_Metal_CreateView(*window);
@@ -1083,8 +1083,8 @@ GpuHelper::GpuHelper(SDL_Window* window,
     wgpu::Device device,
     wgpu::Surface surface,
     wgpu::TextureFormat surfaceFormat)
-    : m_Window(std::move(window)),
-      m_MetalView(std::move(metalView)),
+    : m_Window(window),
+      m_MetalView(metalView),
       m_Instance(std::move(instance)),
       m_Adapter(std::move(adapter)),
       m_Device(std::move(device)),
