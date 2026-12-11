@@ -295,7 +295,8 @@ ConfigureSurface(const wgpu::Adapter& adapter,
     const uint32_t height)
 {
     wgpu::SurfaceCapabilities capabilities;
-    MLG_CHECK(surface.GetCapabilities(adapter, &capabilities), "surface.GetCapabilities failed");
+    const wgpu::Status status = surface.GetCapabilities(adapter, &capabilities);
+    MLG_CHECK(status == wgpu::Status::Success, "surface.GetCapabilities failed");
 
     const std::span<const wgpu::PresentMode> presentModes(capabilities.presentModes,
         capabilities.presentModeCount);
@@ -893,6 +894,10 @@ GpuHelper::GetSwapChainTexture() const
     MLG_CHECK(surfaceFormat);
 
     m_SurfaceFormat = *surfaceFormat;
+
+    // GetCurrentTexture writes directly to the provided surfaceTexture structure
+    // without releasing the previous texture. This ensures we start with a clean state.
+    surfaceTexture = {};
 
     m_Surface.GetCurrentTexture(&surfaceTexture);
 

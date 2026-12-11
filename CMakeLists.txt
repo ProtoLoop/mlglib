@@ -1,5 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
-cmake_policy(SET CMP0091 NEW) # Use the new MSVC runtime library flag behavior
+cmake_minimum_required(VERSION 3.31)
 set(CMAKE_CROSS_CONFIGS "all")
 project(SimpleSG LANGUAGES C CXX)
 
@@ -86,13 +85,12 @@ endif()
 add_library(project_warnings INTERFACE)
 
 target_compile_options(project_warnings INTERFACE
-    $<$<CXX_COMPILER_ID:GNU>:
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:
         -Wall
         -Wextra
         -Wpedantic
         -Wconversion
         -Wsign-conversion
-        -Wshadow
         -Wformat=2
         -Wundef
         -Wcast-align
@@ -102,30 +100,15 @@ target_compile_options(project_warnings INTERFACE
         -Wnon-virtual-dtor
         -Wnull-dereference
     >
-
+    $<$<CXX_COMPILER_ID:GNU>:-Wshadow>
     $<$<CXX_COMPILER_ID:Clang,AppleClang>:
-        -Wall
-        -Wextra
-        -Wpedantic
-        -Wconversion
-        -Wsign-conversion
         -Wshadow-all
-        -Wformat=2
-        -Wundef
-        -Wcast-align
-        -Wcast-qual
-        -Wold-style-cast
-        -Woverloaded-virtual
-        -Wnon-virtual-dtor
-        -Wnull-dereference
         -Wextra-semi
         -Wimplicit-fallthrough
         -Wunreachable-code
         -Wno-c2y-extensions
         -Wno-missing-designated-field-initializers
-#        -Werror=pass-failed
     >
-
     $<$<CXX_COMPILER_ID:MSVC>:
         /W4
         /permissive-
@@ -141,13 +124,7 @@ target_compile_options(project_options INTERFACE
   # Disable RTTI and exceptions.
   $<$<CXX_COMPILER_ID:MSVC>:/GR- /EHs-c- /Zc:preprocessor>
 
-  # Loop vectorization optimization report for Clang/GCC/MSVC in Release builds
-  #"$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,Clang,AppleClang>>:-Rpass=(loop-vectorize|slp-vectorizer)>"
-  #"$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang>>:-Rpass=(loop-vectorize|slp-vectorizer)>"
-  #"$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,Clang,AppleClang>>:-Rpass-missed=(loop-vectorize|slp-vectorizer)>"
-  #"$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang>>:-Rpass-missed=(loop-vectorize|slp-vectorizer)>"
-  #"$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,Clang,AppleClang>>:-Rpass-analysis=(loop-vectorize|slp-vectorizer)>"
-  #"$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang>>:-Rpass-analysis=(loop-vectorize|slp-vectorizer)>"
+  # Loop vectorization optimization report for GCC/MSVC in Release builds
   $<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,GNU>>:-fopt-info-vec>
   $<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:CXX,GNU>>:-fopt-info-vec>
   $<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,MSVC>>:/Qvec-report:1>
@@ -172,7 +149,6 @@ add_subdirectory(thirdparty/googletest)
 set(SDL_SHARED OFF CACHE BOOL "Build shared SDL library" FORCE)
 set(SDL_PTHREADS ON CACHE BOOL "Build SDL with pthreads" FORCE) # Required to use AsyncIO on emscripten
 set(SDL_STATIC ON CACHE BOOL "Build static SDL library" FORCE)
-set(SDL_TEST OFF CACHE BOOL "Build SDL test programs" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "Build SDL tests" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "Build SDL test library" FORCE)
 
@@ -218,11 +194,9 @@ add_subdirectory(thirdparty/dawn EXCLUDE_FROM_ALL SYSTEM)
 # --- spdlog
 set(SPDLOG_BUILD_SHARED OFF CACHE BOOL "Build as shared library" FORCE)
 set(SPDLOG_FMT_EXTERNAL OFF CACHE BOOL "Use external fmt library" FORCE)
-#set(SPDLOG_USE_STD_FORMAT ON CACHE BOOL "Use C++20 std::format" FORCE)
 set(SPDLOG_BUILD_TESTS OFF CACHE BOOL "Disable tests" FORCE)
-set(SPDLOG_BUILD_EXAMPLES OFF CACHE BOOL "Disable examples" FORCE)
+set(SPDLOG_BUILD_EXAMPLE OFF CACHE BOOL "Disable examples" FORCE)
 set(SPDLOG_INSTALL OFF CACHE BOOL "Disable install target" FORCE)
-set(SPDLOG_HEADER_ONLY OFF CACHE BOOL "Disable header-only mode" FORCE)
 
 add_subdirectory(thirdparty/spdlog EXCLUDE_FROM_ALL SYSTEM)
 
@@ -336,19 +310,15 @@ endif()
 # Enable clang-tidy only after all thirdparty targets exist
 # ============================================================
 
-option(ENABLE_CLANG_TIDY "Enable clang-tidy analysis" OFF)
+option(ENABLE_CLANG_TIDY "Enable clang-tidy analysis" ON)
 
 if(ENABLE_CLANG_TIDY)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|AppleClang")
-    find_program(CLANG_TIDY_EXE NAMES clang-tidy-22 clang-tidy)
-    if(CLANG_TIDY_EXE)
-      set(CMAKE_CXX_CLANG_TIDY
-        ${CLANG_TIDY_EXE}
-        --use-color
-        "--exclude-header-filter=(thirdparty|build)[/\\]*")
-    else()
-      message(FATAL_ERROR "ENABLE_CLANG_TIDY is ON and the compiler is Clang, but clang-tidy was not found")
-    endif()
+    find_program(CLANG_TIDY_EXE NAMES clang-tidy-22 clang-tidy REQUIRED)
+    set(CMAKE_CXX_CLANG_TIDY
+      ${CLANG_TIDY_EXE}
+      --use-color
+      "--exclude-header-filter=(thirdparty|build)[/\\]*")
   else()
     message(STATUS "ENABLE_CLANG_TIDY is ON, but the compiler is not Clang; skipping clang-tidy")
   endif()
@@ -491,10 +461,8 @@ compiler_flags(mlglib)
 # ============================================================
 # Helper functions for executables
 # ============================================================
-set(SIGN_EXECUTABLE ${APPLE})
-
 function(sign_executable target_name)
-  if(SIGN_EXECUTABLE)
+  if(APPLE)
     set(entitlements_file "${CMAKE_CURRENT_SOURCE_DIR}/samples/debug.entitlements")
     set_property(TARGET ${target_name} APPEND PROPERTY LINK_DEPENDS
                  "$<$<CONFIG:Debug>:${entitlements_file}>")
@@ -529,94 +497,46 @@ function(add_sample_executable target_name source_file)
     DEPENDENCIES shaders)
 endfunction()
 
-function(add_tool_executable target_name source_file)
-  add_project_executable(${target_name}
-    SOURCES ${source_file}
-    LIBRARIES mlglib::mlglib)
-endfunction()
-
 # ============================================================
 # Tool: Cook
 # ============================================================
-add_tool_executable(Cook tools/Cook/Cook.cpp)
+add_project_executable(Cook
+  SOURCES tools/Cook/Cook.cpp
+  LIBRARIES mlglib::mlglib)
 target_sources(Cook PRIVATE tools/Cook/Ktx2Writer.cpp tools/Cook/MipMapChain.cpp tools/Cook/Encoders.cpp)
 target_link_libraries(Cook PRIVATE bc7enc_rdo astcenc-native-static)
 target_include_directories(Cook SYSTEM PRIVATE thirdparty/stb)
 
 # ============================================================
-# Sample: SimpleLevel
+# Samples with browser packaging
 # ============================================================
 add_sample_executable(SimpleLevel samples/SimpleLevel.cpp)
-add_dependencies(SimpleLevel copy_images)
-if(EMSCRIPTEN)
-  set_target_properties(SimpleLevel PROPERTIES SUFFIX ".html")
-
-  set(browser_shell "${CMAKE_CURRENT_SOURCE_DIR}/samples/browser-shell.html")
-  file(GLOB_RECURSE _image_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
-       "${CMAKE_SOURCE_DIR}/images/*")
-  set_property(TARGET SimpleLevel APPEND PROPERTY LINK_DEPENDS
-               "${browser_shell}" ${MLGLIB_WGSL_SOURCES} ${_image_sources})
-
-  target_link_options(SimpleLevel PRIVATE
-    "--shell-file"
-    "${browser_shell}"
-    "-sPTHREAD_POOL_SIZE=8"
-    "-sALLOW_MEMORY_GROWTH=1"
-#    "-sJSPI"
-    "--preload-file=${RESOURCE_ROOT}/images@images"
-    "--preload-file=${RESOURCE_ROOT}/shaders@shaders"
-  )
-endif()
-
-# ============================================================
-# Sample: Triangle
-# ============================================================
 add_sample_executable(Triangle samples/Triangle.cpp)
-add_dependencies(Triangle copy_images)
-if(EMSCRIPTEN)
-  set_target_properties(Triangle PROPERTIES SUFFIX ".html")
-
-  set(browser_shell "${CMAKE_CURRENT_SOURCE_DIR}/samples/browser-shell.html")
-  file(GLOB_RECURSE _image_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
-       "${CMAKE_SOURCE_DIR}/images/*")
-  set_property(TARGET Triangle APPEND PROPERTY LINK_DEPENDS
-               "${browser_shell}" ${MLGLIB_WGSL_SOURCES} ${_image_sources})
-
-  target_link_options(Triangle PRIVATE
-    "--shell-file"
-    "${browser_shell}"
-    "-sPTHREAD_POOL_SIZE=8"
-    "-sALLOW_MEMORY_GROWTH=1"
-#    "-sJSPI"
-    "--preload-file=${RESOURCE_ROOT}/images@images"
-    "--preload-file=${RESOURCE_ROOT}/shaders@shaders"
-  )
-endif()
-
-# ============================================================
-# Sample: Translucent
-# ============================================================
 add_sample_executable(Translucent samples/Translucent.cpp)
-add_dependencies(Translucent copy_images)
-if(EMSCRIPTEN)
-  set_target_properties(Translucent PROPERTIES SUFFIX ".html")
 
+if(EMSCRIPTEN)
   set(browser_shell "${CMAKE_CURRENT_SOURCE_DIR}/samples/browser-shell.html")
   file(GLOB_RECURSE _image_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
        "${CMAKE_SOURCE_DIR}/images/*")
-  set_property(TARGET Translucent APPEND PROPERTY LINK_DEPENDS
-               "${browser_shell}" ${MLGLIB_WGSL_SOURCES} ${_image_sources})
-
-  target_link_options(Translucent PRIVATE
-    "--shell-file"
-    "${browser_shell}"
-    "-sPTHREAD_POOL_SIZE=8"
-    "-sALLOW_MEMORY_GROWTH=1"
-#    "-sJSPI"
-    "--preload-file=${RESOURCE_ROOT}/images@images"
-    "--preload-file=${RESOURCE_ROOT}/shaders@shaders"
-  )
 endif()
+
+foreach(sample IN ITEMS SimpleLevel Triangle Translucent)
+  add_dependencies(${sample} copy_images)
+  if(EMSCRIPTEN)
+    set_target_properties(${sample} PROPERTIES SUFFIX ".html")
+    set_property(TARGET ${sample} APPEND PROPERTY LINK_DEPENDS
+                 "${browser_shell}" ${MLGLIB_WGSL_SOURCES} ${_image_sources})
+
+    target_link_options(${sample} PRIVATE
+      "--shell-file"
+      "${browser_shell}"
+      "-sPTHREAD_POOL_SIZE=8"
+      "-sALLOW_MEMORY_GROWTH=1"
+      "--preload-file=${RESOURCE_ROOT}/images@images"
+      "--preload-file=${RESOURCE_ROOT}/shaders@shaders"
+    )
+  endif()
+endforeach()
 
 # ============================================================
 # Sample: Viewer
@@ -651,7 +571,6 @@ add_executable(Tests
   "tests/Vec4.unit.cpp")
 
 target_link_libraries(Tests PRIVATE gtest_main mlglib::mlglib)
-#add_dependencies(RunAllTests shaders copy_images)
 
 compiler_flags(Tests)
 sign_executable(Tests)

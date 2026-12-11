@@ -1,6 +1,3 @@
-cmake_minimum_required(VERSION 3.31)
-project(WGSLToSpirv LANGUAGES CXX)
-
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
@@ -10,7 +7,7 @@ set(WGSL_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/ShadowShader.wgsl"
   "${CMAKE_CURRENT_LIST_DIR}/TransformShader.wgsl"
 )
-set(SSG_WGSL_SOURCES "${WGSL_SOURCES}" PARENT_SCOPE)
+set(MLGLIB_WGSL_SOURCES "${WGSL_SOURCES}" PARENT_SCOPE)
 
 if(NOT EMSCRIPTEN)
   if(TARGET tint_cmd_tint_cmd)
