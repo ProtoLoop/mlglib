@@ -1,21 +1,17 @@
 #pragma once
 
 #include "BindGroupHelper.h"
-#include "CoopTask.h"
 #include "GpuTypes.h"
 #include "Result.h"
-#include "ShaderFetcher.h"
 
 #include <memory>
 #include <optional>
 
-class FileFetcher;
 class GpuHelper;
 
 class GpuTransformPass
 {
 public:
-    class CreateTask;
 
     using WorldTransformBufferBinding = BufferBinding<GpuWorldTransformBuffer,
         wgpu::BufferBindingType::ReadOnlyStorage,
@@ -39,6 +35,8 @@ public:
     GpuTransformPass& operator=(const GpuTransformPass&) = delete;
     GpuTransformPass(GpuTransformPass&&) = delete;
     GpuTransformPass& operator=(GpuTransformPass&&) = delete;
+
+    static Result<std::unique_ptr<GpuTransformPass>> Create(const GpuHelper& gpuHelper);
 
     Result<> SetBindGroups(const BindGroup0Helper& bg0, const BindGroup1Helper& bg1);
 
@@ -68,37 +66,4 @@ private:
     wgpu::BindGroup m_BindGroup0;
     wgpu::BindGroup m_BindGroup1;
     wgpu::ComputePipeline m_Pipeline;
-};
-
-class GpuTransformPass::CreateTask : public ICoopTask<>
-{
-public:
-    CreateTask(const GpuHelper& gpuHelper, FileFetcher& fileFetcher);
-    ~CreateTask() override = default;
-    CreateTask(const CreateTask&) = delete;
-    CreateTask& operator=(const CreateTask&) = delete;
-    CreateTask(CreateTask&&) = delete;
-    CreateTask& operator=(CreateTask&&) = delete;
-
-    Result<std::unique_ptr<GpuTransformPass>> Take();
-
-private:
-    enum class Stage
-    {
-        None,
-        FetchingShader,
-        Succeeded,
-        Failed
-    };
-
-    Result<> OnStart() override;
-
-    void OnUpdate() override;
-
-    const GpuHelper* m_GpuHelper{ nullptr };
-    ShaderFetcher m_ShaderFetcher;
-
-    Stage m_Stage{ Stage::None };
-
-    bool m_Consumed{ false };
 };

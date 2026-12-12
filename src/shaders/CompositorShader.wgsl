@@ -1,3 +1,4 @@
+constexpr const char* const kCompositorShaderCode = R"(
 // Fullscreen triangle. Samples src texture with sampler.
 
 struct VSOut
@@ -50,3 +51,4 @@ fn fs_main_non_srgb(i : VSOut) -> @location(0) vec4<f32>
     let p = linear_to_srgb(textureSample(srcTex, srcSmp, i.uv).rgb);
     return vec4<f32>(p, 1.0);
 }
+)";

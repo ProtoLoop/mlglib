@@ -325,10 +325,9 @@ if(ENABLE_CLANG_TIDY)
 endif()
 
 # ============================================================
-# Shaders / Assets
+# Assets
 # ============================================================
 set(RESOURCE_ROOT "${CMAKE_SOURCE_DIR}/resources")
-add_subdirectory(src/shaders)
 
 add_custom_target(copy_images
   COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
@@ -374,7 +373,6 @@ set(MLGLIB_SOURCES
   src/ResourceBundle.cpp
   src/Scene.cpp
   src/SceneTypes.cpp
-  src/ShaderFetcher.cpp
   src/ShapeDefs.cpp
   src/Shell.cpp
   src/stb_image.cpp
@@ -422,7 +420,6 @@ set(MLGLIB_HEADERS
   src/Scene.h
   src/SceneTypes.h
   src/shaders/ShaderInterop.h
-  src/ShaderFetcher.h
   src/ShapeDefs.h
   src/Shell.h
   src/System.h
@@ -493,8 +490,7 @@ endfunction()
 function(add_sample_executable target_name source_file)
   add_project_executable(${target_name}
     SOURCES ${source_file} samples/CameraActor.cpp
-    LIBRARIES mlglib::mlglib
-    DEPENDENCIES shaders)
+    LIBRARIES mlglib::mlglib)
 endfunction()
 
 # ============================================================
@@ -533,7 +529,6 @@ foreach(sample IN ITEMS SimpleLevel Triangle Translucent)
       "-sPTHREAD_POOL_SIZE=8"
       "-sALLOW_MEMORY_GROWTH=1"
       "--preload-file=${RESOURCE_ROOT}/images@images"
-      "--preload-file=${RESOURCE_ROOT}/shaders@shaders"
     )
   endif()
 endforeach()

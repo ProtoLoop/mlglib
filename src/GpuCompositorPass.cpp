@@ -6,7 +6,9 @@
 
 namespace
 {
-constexpr const char* ShaderPath = "shaders/CompositorShader.wgsl";
+
+#include "shaders/CompositorShader.wgsl"
+
 constexpr const char* VertexEntry = "vs_main";
 
 /// Entry point for the fragment shader when outputting to a non-sRGB framebuffer.
@@ -147,92 +149,6 @@ CreatePipeline(const wgpu::Device& gpuDevice,
 }
 } // namespace
 
-/// GpuCompositorPass::CreateTask
-
-GpuCompositorPass::CreateTask::CreateTask(const GpuHelper& gpuHelper, FileFetcher& fileFetcher)
-    : m_GpuHelper(&gpuHelper),
-      m_ShaderFetcher(gpuHelper, fileFetcher)
-{
-}
-
-Result<std::unique_ptr<GpuCompositorPass>>
-GpuCompositorPass::CreateTask::Take()
-{
-    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECK(!m_Consumed, "Task result already consumed");
-
-    m_Consumed = true;
-
-    auto shader = m_ShaderFetcher.Take();
-    MLG_CHECK(shader, "Failed to fetch shader: {}", ShaderPath);
-
-    const wgpu::Device& gpuDevice = m_GpuHelper->GetDevice();
-
-    auto sampler = CreateSampler(gpuDevice);
-    MLG_CHECK(sampler);
-
-    auto pipelineLayout = CreatePipelineLayout(gpuDevice);
-    MLG_CHECK(pipelineLayout);
-
-    return std::unique_ptr<GpuCompositorPass>(
-        new GpuCompositorPass(*m_GpuHelper, *shader, *sampler, *pipelineLayout));
-}
-
-// private:
-
-Result<>
-GpuCompositorPass::CreateTask::OnStart()
-{
-    MLG_DEBUG("Creating compositor pass...");
-
-    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
-
-    m_Stage = Stage::Failed;
-
-    auto shaderPath = DirectoryPath::GetCurrentDirectory().Join(ShaderPath);
-    MLG_CHECK(shaderPath,
-        "Failed to construct shader path: {}/{}",
-        DirectoryPath::GetCurrentDirectory(),
-        ShaderPath);
-
-    MLG_CHECK(m_ShaderFetcher.Start(*shaderPath));
-
-    m_Stage = Stage::FetchingShader;
-
-    return Result<>::Ok;
-}
-
-void
-GpuCompositorPass::CreateTask::OnUpdate()
-{
-    switch(m_Stage)
-    {
-        case Stage::None:
-            MLG_ABORT("Task is not running");
-            break;
-
-        case Stage::FetchingShader:
-            if(m_ShaderFetcher.IsRunning())
-            {
-                m_ShaderFetcher.Update();
-            }
-            else
-            {
-                MLG_DEBUG("Created compositor pass");
-                m_Stage = Stage::Succeeded;
-            }
-            break;
-        case Stage::Failed:
-            MLG_ERROR("Failed to create compositor pass");
-            [[fallthrough]];
-        case Stage::Succeeded:
-            SetComplete();
-            break;
-    }
-}
-
-/// GpuCompositorPass
-
 GpuCompositorPass::GpuCompositorPass(const GpuHelper& gpuHelper,
     wgpu::ShaderModule shader,
     wgpu::Sampler sampler,
@@ -245,6 +161,30 @@ GpuCompositorPass::GpuCompositorPass(const GpuHelper& gpuHelper,
     MLG_ASSERT(m_Shader, "Shader module is not valid");
     MLG_ASSERT(m_Sampler, "Sampler is not valid");
     MLG_ASSERT(m_PipelineLayout, "Pipeline layout is not valid");
+}
+
+Result<std::unique_ptr<GpuCompositorPass>>
+GpuCompositorPass::Create(const GpuHelper& gpuHelper)
+{
+    const wgpu::Device& gpuDevice = gpuHelper.GetDevice();
+
+    const wgpu::StringView label = "GpuCompositorPass Shader";
+    const wgpu::ShaderSourceWGSL wgsl{ { .code = kCompositorShaderCode } };
+    const wgpu::ShaderModuleDescriptor desc{ .nextInChain = &wgsl, .label = label };
+
+    MLG_DEBUG("Creating shader module...");
+
+    const wgpu::ShaderModule shaderModule = gpuDevice.CreateShaderModule(&desc);
+    MLG_CHECK(shaderModule, "Failed to create shader module");
+
+    auto sampler = CreateSampler(gpuDevice);
+    MLG_CHECK(sampler);
+
+    auto pipelineLayout = CreatePipelineLayout(gpuDevice);
+    MLG_CHECK(pipelineLayout);
+
+    return std::unique_ptr<GpuCompositorPass>(
+        new GpuCompositorPass(gpuHelper, shaderModule, *sampler, *pipelineLayout));
 }
 
 Result<>

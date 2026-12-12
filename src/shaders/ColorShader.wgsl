@@ -1,4 +1,5 @@
-struct WorldTransform
+constexpr const char* const kColorShaderCode = R"(
+    struct WorldTransform
 {
     xform: mat4x4<f32>,
 }
@@ -152,3 +153,4 @@ fn fs_main(input: FSInput) -> @location(0) vec4<f32>
 
     return litColor * textureSample(texture0, textureSampler, input.texCoord);
 }
+)";

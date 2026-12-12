@@ -8,7 +8,8 @@
 namespace
 {
 
-constexpr const char* ShaderPath = "shaders/TransformShader.wgsl";
+#include "shaders/TransformShader.wgsl"
+
 constexpr const char* ComputeEntry = "cs_main";
 constexpr const char* kWorkgroupSizeOverride = "WorkgroupSizeOverride";
 constexpr size_t kWorkgroupSize = 64;
@@ -78,93 +79,31 @@ CreatePipeline(const wgpu::Device& gpuDevice, const wgpu::ShaderModule& shader)
 
 } // namespace
 
-/// GpuTransformPass::CreateTask
-
-GpuTransformPass::CreateTask::CreateTask(const GpuHelper& gpuHelper, FileFetcher& fileFetcher)
-    : m_GpuHelper(&gpuHelper),
-      m_ShaderFetcher(gpuHelper, fileFetcher)
-{
-}
-
-Result<std::unique_ptr<GpuTransformPass>>
-GpuTransformPass::CreateTask::Take()
-{
-    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECK(!m_Consumed, "Task result already consumed");
-
-    m_Consumed = true;
-
-    auto shader = m_ShaderFetcher.Take();
-    MLG_CHECK(shader, "Failed to fetch shader: {}", ShaderPath);
-
-    const wgpu::Device& gpuDevice = m_GpuHelper->GetDevice();
-
-    auto pipelineResult = CreatePipeline(gpuDevice, *shader);
-    MLG_CHECK(pipelineResult, "Failed to create pipeline");
-
-    return std::unique_ptr<GpuTransformPass>(new GpuTransformPass(*m_GpuHelper, *pipelineResult));
-}
-
-// private:
-
-Result<>
-GpuTransformPass::CreateTask::OnStart()
-{
-    MLG_DEBUG("Creating transform pass...");
-
-    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
-
-    m_Stage = Stage::Failed;
-
-    auto shaderPath = DirectoryPath::GetCurrentDirectory().Join(ShaderPath);
-    MLG_CHECK(shaderPath,
-        "Failed to construct shader path: {}/{}",
-        DirectoryPath::GetCurrentDirectory(),
-        ShaderPath);
-
-    MLG_CHECK(m_ShaderFetcher.Start(*shaderPath));
-
-    m_Stage = Stage::FetchingShader;
-
-    return Result<>::Ok;
-}
-
-void
-GpuTransformPass::CreateTask::OnUpdate()
-{
-    switch(m_Stage)
-    {
-        case Stage::None:
-            MLG_ABORT("Task is not running");
-            break;
-
-        case Stage::FetchingShader:
-            if(m_ShaderFetcher.IsRunning())
-            {
-                m_ShaderFetcher.Update();
-            }
-            else
-            {
-                MLG_DEBUG("Created transform pass");
-                m_Stage = Stage::Succeeded;
-            }
-            break;
-        case Stage::Failed:
-            MLG_ERROR("Failed to create transform pass");
-            [[fallthrough]];
-        case Stage::Succeeded:
-            SetComplete();
-            break;
-    }
-}
-
-/// GpuTransformPass
-
 GpuTransformPass::GpuTransformPass(const GpuHelper& gpuHelper, wgpu::ComputePipeline pipeline)
     : m_GpuHelper(&gpuHelper),
       m_Pipeline(std::move(pipeline))
 {
     MLG_ASSERT(m_Pipeline, "Pipeline is not valid");
+}
+
+Result<std::unique_ptr<GpuTransformPass>>
+GpuTransformPass::Create(const GpuHelper& gpuHelper)
+{
+    const wgpu::Device& gpuDevice = gpuHelper.GetDevice();
+
+    const wgpu::StringView label = "GpuTransformPass Shader";
+    const wgpu::ShaderSourceWGSL wgsl{ { .code = kTransformShaderCode } };
+    const wgpu::ShaderModuleDescriptor desc{ .nextInChain = &wgsl, .label = label };
+
+    MLG_DEBUG("Creating shader module...");
+
+    const wgpu::ShaderModule shaderModule = gpuDevice.CreateShaderModule(&desc);
+    MLG_CHECK(shaderModule, "Failed to create shader module");
+
+    auto pipelineResult = CreatePipeline(gpuDevice, shaderModule);
+    MLG_CHECK(pipelineResult, "Failed to create pipeline");
+
+    return std::unique_ptr<GpuTransformPass>(new GpuTransformPass(gpuHelper, *pipelineResult));
 }
 
 Result<>

@@ -1,22 +1,18 @@
 #pragma once
 
 #include "BindGroupHelper.h"
-#include "CoopTask.h"
 #include "GpuTypes.h"
-#include "ShaderFetcher.h"
 #include "VecMath.h"
 
 #include <memory>
 #include <optional>
 
-class FileFetcher;
 class GpuHelper;
 
 /// A GPU pass that composites a texture onto another texture.
 class GpuCompositorPass
 {
 public:
-    class CreateTask;
 
     using BindGroup0Helper = BindGroupHelper<TextureBinding<wgpu::ShaderStage::Fragment>,
         TextureSamplerBinding<wgpu::ShaderStage::Fragment>>;
@@ -27,6 +23,8 @@ public:
     GpuCompositorPass& operator=(const GpuCompositorPass&) = delete;
     GpuCompositorPass(GpuCompositorPass&&) = delete;
     GpuCompositorPass& operator=(GpuCompositorPass&&) = delete;
+
+    static Result<std::unique_ptr<GpuCompositorPass>> Create(const GpuHelper& gpuHelper);
 
     /// Sets the source render target for the compositor pass.
     /// The source render target will be composited onto the destination render target.
@@ -69,37 +67,4 @@ private:
     wgpu::BindGroup m_BindGroup0;
     wgpu::RenderPipeline m_Pipeline;
     wgpu::TextureFormat m_TargetFormat{ wgpu::TextureFormat::Undefined };
-};
-
-class GpuCompositorPass::CreateTask : public ICoopTask<>
-{
-public:
-    CreateTask(const GpuHelper& gpuHelper, FileFetcher& fileFetcher);
-    ~CreateTask() override = default;
-    CreateTask(const CreateTask&) = delete;
-    CreateTask& operator=(const CreateTask&) = delete;
-    CreateTask(CreateTask&&) = delete;
-    CreateTask& operator=(CreateTask&&) = delete;
-
-    Result<std::unique_ptr<GpuCompositorPass>> Take();
-
-private:
-    enum class Stage
-    {
-        None,
-        FetchingShader,
-        Succeeded,
-        Failed
-    };
-
-    Result<> OnStart() override;
-
-    void OnUpdate() override;
-
-    const GpuHelper* m_GpuHelper{ nullptr };
-    ShaderFetcher m_ShaderFetcher;
-
-    Stage m_Stage{ Stage::None };
-
-    bool m_Consumed{ false };
 };

@@ -621,11 +621,7 @@ View::CreateTask::CreateTask(System& system,
     : m_System(&system),
       m_ResourceBundle(&resourceBundle),
       m_Scene(&scene),
-      m_ParentPath(parentPath),
-      m_ColorPassTask(m_System->GetGpuHelper(), m_System->GetFileFetcher()),
-      m_ShadowPassTask(m_System->GetGpuHelper(), m_System->GetFileFetcher()),
-      m_CompositorPassTask(m_System->GetGpuHelper(), m_System->GetFileFetcher()),
-      m_TransformPassTask(m_System->GetGpuHelper(), m_System->GetFileFetcher())
+      m_ParentPath(parentPath)
 {
 }
 
@@ -641,16 +637,16 @@ View::CreateTask::Take()
     auto textures = m_TextureFetcher->Take();
     MLG_CHECK(textures, "Failed to fetch textures");
 
-    auto gpuColorPassResult = m_ColorPassTask.Take();
+    auto gpuColorPassResult = GpuColorPass::Create(m_System->GetGpuHelper());
     MLG_CHECK(gpuColorPassResult, "Failed to create GpuColorPass");
 
-    auto gpuShadowPassResult = m_ShadowPassTask.Take();
+    auto gpuShadowPassResult = GpuShadowPass::Create(m_System->GetGpuHelper());
     MLG_CHECK(gpuShadowPassResult, "Failed to create GpuShadowPass");
 
-    auto gpuCompositorPassResult = m_CompositorPassTask.Take();
+    auto gpuCompositorPassResult = GpuCompositorPass::Create(m_System->GetGpuHelper());
     MLG_CHECK(gpuCompositorPassResult, "Failed to create GpuCompositorPass");
 
-    auto gpuTransformPassResult = m_TransformPassTask.Take();
+    auto gpuTransformPassResult = GpuTransformPass::Create(m_System->GetGpuHelper());
     MLG_CHECK(gpuTransformPassResult, "Failed to create GpuTransformPass");
 
     const GpuHelper& gpuHelper = m_System->GetGpuHelper();
@@ -753,42 +749,6 @@ View::CreateTask::OnStart()
     else
     {
         tasks.push_back(&m_TextureFetcher.value());
-    }
-
-    if(!m_ColorPassTask.Start())
-    {
-        MLG_ERROR("Failed to start color pass task");
-    }
-    else
-    {
-        tasks.push_back(&m_ColorPassTask);
-    }
-
-    if(!m_ShadowPassTask.Start())
-    {
-        MLG_ERROR("Failed to start shadow pass task");
-    }
-    else
-    {
-        tasks.push_back(&m_ShadowPassTask);
-    }
-
-    if(!m_CompositorPassTask.Start())
-    {
-        MLG_ERROR("Failed to start compositor pass task");
-    }
-    else
-    {
-        tasks.push_back(&m_CompositorPassTask);
-    }
-
-    if(!m_TransformPassTask.Start())
-    {
-        MLG_ERROR("Failed to start transform pass task");
-    }
-    else
-    {
-        tasks.push_back(&m_TransformPassTask);
     }
 
     m_TaskBatch.emplace(tasks);

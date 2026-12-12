@@ -1,15 +1,12 @@
 #pragma once
 
 #include "BindGroupHelper.h"
-#include "CoopTask.h"
 #include "GpuTypes.h"
-#include "ShaderFetcher.h"
 
 #include <memory>
 #include <optional>
 #include <webgpu/webgpu_cpp.h>
 
-class FileFetcher;
 class GpuHelper;
 class MeshInstance;
 
@@ -37,7 +34,6 @@ private:
 class GpuColorPass
 {
 public:
-    class CreateTask;
 
     using WorldTransformBufferBinding = BufferBinding<GpuWorldTransformBuffer,
         wgpu::BufferBindingType::ReadOnlyStorage,
@@ -105,6 +101,8 @@ public:
     GpuColorPass(GpuColorPass&&) = delete;
     GpuColorPass& operator=(GpuColorPass&&) = delete;
 
+    static Result<std::unique_ptr<GpuColorPass>> Create(const GpuHelper& gpuHelper);
+
     Result<> SetGeometryBuffers(const GpuVertexBuffer& vertices, const GpuIndexBuffer& indices);
     Result<> SetBindGroups(const BindGroup0Helper& bg0, const BindGroup1Helper& bg1);
     Result<> SetRenderAttachments(const RenderAttachments& attachments);
@@ -152,37 +150,4 @@ private:
     wgpu::RenderPipeline m_TranslucentPipeline;
 
     wgpu::Sampler m_TextureSampler;
-};
-
-class GpuColorPass::CreateTask : public ICoopTask<>
-{
-public:
-    CreateTask(const GpuHelper& gpuHelper, FileFetcher& fileFetcher);
-    ~CreateTask() override = default;
-    CreateTask(const CreateTask&) = delete;
-    CreateTask& operator=(const CreateTask&) = delete;
-    CreateTask(CreateTask&&) = delete;
-    CreateTask& operator=(CreateTask&&) = delete;
-
-    Result<std::unique_ptr<GpuColorPass>> Take();
-
-private:
-    enum class Stage
-    {
-        None,
-        FetchingShader,
-        Succeeded,
-        Failed
-    };
-
-    Result<> OnStart() override;
-
-    void OnUpdate() override;
-
-    const GpuHelper* m_GpuHelper{ nullptr };
-    ShaderFetcher m_ShaderFetcher;
-
-    Stage m_Stage{ Stage::None };
-
-    bool m_Consumed{ false };
 };

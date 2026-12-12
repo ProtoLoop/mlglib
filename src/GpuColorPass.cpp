@@ -2,7 +2,6 @@
 
 #include "GpuColorPass.h"
 
-#include "FileFetcher.h"
 #include "GpuHelper.h"
 #include "PerfMetrics.h"
 #include "SceneTypes.h"
@@ -13,10 +12,11 @@
 namespace
 {
 
+#include "shaders/ColorShader.wgsl"
+
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 PerfCounter pcTriangleCount({ .Name = "GpuColorPass.Triangles" });
 
-constexpr const char* ShaderPath = "shaders/ColorShader.wgsl";
 constexpr const char* ShaderVertexEntry = "vs_main";
 constexpr const char* ShaderFragmentEntry = "fs_main";
 constexpr float kClearDepth = 1.0f;
@@ -284,95 +284,6 @@ CreateTextureSampler(const wgpu::Device& gpuDevice)
 }
 } // namespace
 
-/// GpuColorPass::CreateTask
-
-GpuColorPass::CreateTask::CreateTask(const GpuHelper& gpuHelper, FileFetcher& fileFetcher)
-    : m_GpuHelper(&gpuHelper),
-      m_ShaderFetcher(gpuHelper, fileFetcher)
-{
-}
-
-Result<std::unique_ptr<GpuColorPass>>
-GpuColorPass::CreateTask::Take()
-{
-    MLG_CHECK(Stage::Succeeded == m_Stage, "Task did not succeed");
-    MLG_CHECK(!m_Consumed, "Task result already consumed");
-
-    m_Consumed = true;
-
-    const wgpu::Device gpuDevice = m_GpuHelper->GetDevice();
-
-    auto shaderResult = m_ShaderFetcher.Take();
-    MLG_CHECK(shaderResult, "Failed to fetch shader: {}", ShaderPath);
-
-    auto textureSamplerResult = CreateTextureSampler(gpuDevice);
-    MLG_CHECK(textureSamplerResult, "Failed to create texture sampler");
-
-    const auto pipelineResult = CreateRenderPipelines(gpuDevice, *shaderResult);
-
-    MLG_CHECK(pipelineResult, "Failed to create render pipelines");
-
-    return std::unique_ptr<GpuColorPass>(new GpuColorPass(*m_GpuHelper,
-        pipelineResult->OpaquePipeline,
-        pipelineResult->TranslucentPipeline,
-        *textureSamplerResult));
-}
-
-// private:
-
-Result<>
-GpuColorPass::CreateTask::OnStart()
-{
-    MLG_DEBUG("Creating color pass...");
-
-    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
-
-    m_Stage = Stage::Failed;
-
-    auto shaderPath = DirectoryPath::GetCurrentDirectory().Join(ShaderPath);
-    MLG_CHECK(shaderPath,
-        "Failed to construct shader path: {}/{}",
-        DirectoryPath::GetCurrentDirectory(),
-        ShaderPath);
-
-    MLG_CHECK(m_ShaderFetcher.Start(*shaderPath));
-
-    m_Stage = Stage::FetchingShader;
-
-    return Result<>::Ok;
-}
-
-void
-GpuColorPass::CreateTask::OnUpdate()
-{
-    switch(m_Stage)
-    {
-        case Stage::None:
-            MLG_ABORT("Task is not running");
-            break;
-
-        case Stage::FetchingShader:
-            if(m_ShaderFetcher.IsRunning())
-            {
-                m_ShaderFetcher.Update();
-            }
-            else
-            {
-                MLG_DEBUG("Created color pass");
-                m_Stage = Stage::Succeeded;
-            }
-            break;
-        case Stage::Failed:
-            MLG_ERROR("Failed to create color pass");
-            [[fallthrough]];
-        case Stage::Succeeded:
-            SetComplete();
-            break;
-    }
-}
-
-/// GpuColorPass
-
 GpuColorPass::GpuColorPass(const GpuHelper& gpuHelper,
     wgpu::RenderPipeline opaquePipeline,
     wgpu::RenderPipeline translucentPipeline,
@@ -385,6 +296,33 @@ GpuColorPass::GpuColorPass(const GpuHelper& gpuHelper,
     MLG_ASSERT(m_OpaquePipeline, "Opaque pipeline is not valid");
     MLG_ASSERT(m_TranslucentPipeline, "Translucent pipeline is not valid");
     MLG_ASSERT(m_TextureSampler, "Texture sampler is not valid");
+}
+
+Result<std::unique_ptr<GpuColorPass>>
+GpuColorPass::Create(const GpuHelper& gpuHelper)
+{
+    const wgpu::Device& gpuDevice = gpuHelper.GetDevice();
+
+    const wgpu::StringView label = "GpuColorPass Shader";
+    const wgpu::ShaderSourceWGSL wgsl{ { .code = kColorShaderCode } };
+    const wgpu::ShaderModuleDescriptor desc{ .nextInChain = &wgsl, .label = label };
+
+    MLG_DEBUG("Creating shader module...");
+
+    const wgpu::ShaderModule shaderModule = gpuDevice.CreateShaderModule(&desc);
+    MLG_CHECK(shaderModule, "Failed to create shader module");
+
+    auto textureSamplerResult = CreateTextureSampler(gpuDevice);
+    MLG_CHECK(textureSamplerResult, "Failed to create texture sampler");
+
+    const auto pipelineResult = CreateRenderPipelines(gpuDevice, shaderModule);
+
+    MLG_CHECK(pipelineResult, "Failed to create render pipelines");
+
+    return std::unique_ptr<GpuColorPass>(new GpuColorPass(gpuHelper,
+        pipelineResult->OpaquePipeline,
+        pipelineResult->TranslucentPipeline,
+        *textureSamplerResult));
 }
 
 Result<>

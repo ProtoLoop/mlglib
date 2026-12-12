@@ -1,15 +1,12 @@
 #pragma once
 
 #include "BindGroupHelper.h"
-#include "CoopTask.h"
 #include "GpuTypes.h"
-#include "ShaderFetcher.h"
 
 #include <memory>
 #include <optional>
 #include <webgpu/webgpu_cpp.h>
 
-class FileFetcher;
 class GpuHelper;
 class MeshInstance;
 
@@ -18,8 +15,6 @@ class GpuShadowPass
 public:
     /// The size of the shadow buffer (both width and height).
     static constexpr uint32_t kShadowBufferSize = 1024;
-
-    class CreateTask;
 
     using ClipSpaceBufferBinding = BufferBinding<GpuClipSpaceTransformBuffer,
         wgpu::BufferBindingType::ReadOnlyStorage,
@@ -37,6 +32,8 @@ public:
     GpuShadowPass& operator=(const GpuShadowPass&) = delete;
     GpuShadowPass(GpuShadowPass&&) = delete;
     GpuShadowPass& operator=(GpuShadowPass&&) = delete;
+
+    static Result<std::unique_ptr<GpuShadowPass>> Create(const GpuHelper& gpuHelper);
 
     Result<> SetGeometryBuffers(const GpuVertexBuffer& vertices, const GpuIndexBuffer& indices);
     Result<> SetBindGroup(const BindGroup0Helper& bg0);
@@ -72,37 +69,4 @@ private:
 
     wgpu::BindGroup m_BindGroup0;
     wgpu::RenderPipeline m_Pipeline;
-};
-
-class GpuShadowPass::CreateTask : public ICoopTask<>
-{
-public:
-    CreateTask(const GpuHelper& gpuHelper, FileFetcher& fileFetcher);
-    ~CreateTask() override = default;
-    CreateTask(const CreateTask&) = delete;
-    CreateTask& operator=(const CreateTask&) = delete;
-    CreateTask(CreateTask&&) = delete;
-    CreateTask& operator=(CreateTask&&) = delete;
-
-    Result<std::unique_ptr<GpuShadowPass>> Take();
-
-private:
-    enum class Stage
-    {
-        None,
-        FetchingShader,
-        Succeeded,
-        Failed
-    };
-
-    Result<> OnStart() override;
-
-    void OnUpdate() override;
-
-    const GpuHelper* m_GpuHelper{ nullptr };
-    ShaderFetcher m_ShaderFetcher;
-
-    Stage m_Stage{ Stage::None };
-
-    bool m_Consumed{ false };
 };

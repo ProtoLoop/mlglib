@@ -151,10 +151,6 @@ private:
     DirectoryPath m_ParentPath;
 
     std::optional<TextureFetcher> m_TextureFetcher;
-    GpuColorPass::CreateTask m_ColorPassTask;
-    GpuShadowPass::CreateTask m_ShadowPassTask;
-    GpuCompositorPass::CreateTask m_CompositorPassTask;
-    GpuTransformPass::CreateTask m_TransformPassTask;
     std::optional<CoopTaskBatch> m_TaskBatch;
     bool m_Consumed{ false };
 

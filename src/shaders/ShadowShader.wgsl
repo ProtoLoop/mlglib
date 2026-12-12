@@ -1,3 +1,4 @@
+constexpr const char* const kShadowShaderCode = R"(
 struct ClipSpaceTransform
 {
     xform: mat4x4<f32>,
@@ -43,3 +44,4 @@ fn vs_main(input: VSInput, @builtin(instance_index) instance_index: u32) -> FSIn
 
     return output;
 }
+)";

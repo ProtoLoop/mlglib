@@ -1,3 +1,4 @@
+constexpr const char* const kTransformShaderCode = R"(
 struct WorldTransform
 {
     xform : mat4x4<f32>,
@@ -35,3 +36,4 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>)
 
     outMats[i].xform = viewProj.viewProj * inMats[i].xform;
 }
+)";
