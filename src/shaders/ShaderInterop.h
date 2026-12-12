@@ -22,9 +22,9 @@ static_assert(std::is_floating_point_v<Vec3f::ValueType>, "Vec3f must use a floa
 static_assert(sizeof(Vec3f) == kSizeofVec3,
     "Vec3f must be 12 bytes to ensure proper alignment in uniform/storage buffers");
 
-static_assert(std::is_floating_point_v<Vec2f::ValueType>, "Vec2f must use a floating-point type");
-static_assert(sizeof(Vec2f) == kSizeofVec2,
-    "Vec2f must be 8 bytes to ensure proper alignment in uniform/storage buffers");
+static_assert(std::is_floating_point_v<glm::vec2::value_type>, "vec2 must use a floating-point type");
+static_assert(sizeof(glm::vec2) == kSizeofVec2,
+    "vec2 must be 8 bytes to ensure proper alignment in uniform/storage buffers");
 
 constexpr size_t kVec4Alignment = 16;
 

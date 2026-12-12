@@ -200,6 +200,10 @@ set(SPDLOG_INSTALL OFF CACHE BOOL "Disable install target" FORCE)
 
 add_subdirectory(thirdparty/spdlog EXCLUDE_FROM_ALL SYSTEM)
 
+# --- GLM
+set(GLM_BUILD_LIBRARY OFF CACHE BOOL "Build compiled GLM library" FORCE)
+add_subdirectory(thirdparty/glm EXCLUDE_FROM_ALL SYSTEM)
+
 # --- lua
 add_library(lua STATIC
   thirdparty/lua/lapi.c
@@ -449,7 +453,7 @@ if(EMSCRIPTEN)
 else()
   target_link_libraries(mlglib PUBLIC webgpu_dawn)
 endif()
-target_link_libraries(mlglib PUBLIC spdlog::spdlog SDL3::SDL3 imgui lua box3d::box3d)
+target_link_libraries(mlglib PUBLIC spdlog::spdlog SDL3::SDL3 imgui lua box3d::box3d glm::glm)
 target_include_directories(mlglib PUBLIC src)
 target_include_directories(mlglib SYSTEM PRIVATE thirdparty/cgltf thirdparty/stb)
 
@@ -561,7 +565,6 @@ add_executable(Tests
   "tests/Radians.unit.cpp"
   "tests/ShapeDefs.unit.cpp"
   "tests/TrsTransform.unit.cpp"
-  "tests/Vec2.unit.cpp"
   "tests/Vec3.unit.cpp"
   "tests/Vec4.unit.cpp")
 

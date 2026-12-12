@@ -7,8 +7,12 @@
 #include <limits>
 #include <numbers>
 
-template<typename T>
-class Vec2;
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+//template<typename T>
+//class Vec2;
 template<typename T>
 class Vec3;
 template<typename T>
@@ -197,139 +201,6 @@ private:
 };
 
 template<typename T>
-class Vec2
-{
-    static_assert(std::is_floating_point_v<T>, "Vec2 requires a floating-point type");
-
-public:
-    using ValueType = T;
-
-    T x, y;
-
-    constexpr Vec2() = default;
-
-    constexpr explicit Vec2(T value) noexcept
-        : x(value),
-          y(value)
-    {
-    }
-
-    constexpr Vec2(const T inX, const T inY) noexcept
-        : x(inX),
-          y(inY)
-    {
-    }
-
-    constexpr explicit Vec2(const T (&arr)[2]) noexcept
-        : x(arr[0]),
-          y(arr[1])
-    {
-    }
-
-    constexpr explicit Vec2(const Vec3<T>& v) noexcept;
-
-    constexpr explicit Vec2(const Vec4<T>& v) noexcept;
-
-    [[nodiscard]] constexpr Vec2<T> Normalize() const noexcept { return *this / Length(); }
-
-    constexpr T Length() const noexcept { return std::sqrt((x * x) + (y * y)); }
-
-    constexpr T Length2() const noexcept { return (x * x) + (y * y); }
-
-    [[nodiscard]] constexpr Vec2 Cross(const Vec2& that) const noexcept
-    {
-        return Vec2((x * that.y) - (y * that.x), (y * that.x) - (x * that.y));
-    }
-
-    constexpr T Dot(const Vec2& that) const noexcept { return (x * that.x) + (y * that.y); }
-
-    [[nodiscard]] constexpr Vec2 Lerp(const Vec2& that, T t) const noexcept
-    {
-        return Vec2((*this * (1 - t)) + (that * t));
-    }
-
-    constexpr friend bool operator==(const Vec2& a, const Vec2& b) noexcept
-    {
-        return a.x == b.x && a.y == b.y;
-    }
-
-    constexpr friend Vec2 operator+(const Vec2& a, const Vec2& b) noexcept
-    {
-        return Vec2(a.x + b.x, a.y + b.y);
-    }
-
-    constexpr friend Vec2 operator-(const Vec2& a, const Vec2& b) noexcept
-    {
-        return Vec2(a.x - b.x, a.y - b.y);
-    }
-
-    constexpr friend Vec2 operator*(const Vec2& a, const Vec2& b) noexcept
-    {
-        return Vec2(a.x * b.x, a.y * b.y);
-    }
-
-    constexpr friend Vec2 operator*(const Vec2& v, const T scalar) noexcept
-    {
-        return Vec2(v.x * scalar, v.y * scalar);
-    }
-
-    constexpr friend Vec2 operator*(const T scalar, const Vec2& v) noexcept { return v * scalar; }
-
-    constexpr friend Vec2 operator/(const Vec2& v, const T scalar) noexcept
-    {
-        MLG_ASSERT(scalar != T{ 0 }, "Division by zero in Vec2 operator/");
-        const T invScalar = T{ 1 } / scalar;
-        return Vec2(v.x * invScalar, v.y * invScalar);
-    }
-
-    constexpr friend Vec2 operator/(const T scalar, const Vec2& v) noexcept
-    {
-        MLG_ASSERT(v.x != T{ 0 } && v.y != T{ 0 }, "Division by zero in Vec2 operator/");
-        return Vec2(scalar / v.x, scalar / v.y);
-    }
-
-    constexpr friend Vec2 operator-(const Vec2& v) noexcept { return Vec2(-v.x, -v.y); }
-
-    constexpr T& operator[](size_t index) noexcept
-    {
-        switch(index)
-        {
-            case 0:
-                return x;
-            case 1:
-                return y;
-            default:
-                MLG_ASSERT(false, "Index out of range");
-                return x; // This line will never be reached, but it silences compiler warnings.
-        }
-    }
-
-    constexpr const T& operator[](size_t index) const noexcept
-    {
-        switch(index)
-        {
-            case 0:
-                return x;
-            case 1:
-                return y;
-            default:
-                MLG_ASSERT(false, "Index out of range");
-                return x; // This line will never be reached, but it silences compiler warnings.
-        }
-    }
-
-    constexpr Vec2& operator+=(const Vec2& that) noexcept { return *this = *this + that; }
-
-    constexpr Vec2& operator-=(const Vec2& that) noexcept { return *this = *this - that; }
-
-    constexpr Vec2& operator*=(const Vec2& that) noexcept { return *this = *this * that; }
-
-    constexpr Vec2<T>& operator*=(const T scalar) noexcept { return *this = *this * scalar; }
-
-    constexpr Vec2<T>& operator/=(const T scalar) noexcept { return *this = *this / scalar; }
-};
-
-template<typename T>
 class Vec3
 {
     static_assert(std::is_floating_point_v<T>, "Vec3 requires a floating-point type");
@@ -362,7 +233,7 @@ public:
     {
     }
 
-    constexpr Vec3(const Vec2<T>& v, const T inZ) noexcept
+    constexpr Vec3(const glm::vec<2, T>& v, const T inZ) noexcept
         : x(v.x),
           y(v.y),
           z(inZ)
@@ -409,7 +280,7 @@ public:
         return vr;
     }
 
-    constexpr Vec2<T> xy() const noexcept { return Vec2<T>(x, y); }
+    constexpr glm::vec<2, T> xy() const noexcept { return glm::vec<2, T>(x, y); }
 
     constexpr friend bool operator==(const Vec3& a, const Vec3& b) noexcept
     {
@@ -536,7 +407,7 @@ public:
     {
     }
 
-    constexpr Vec4(const Vec2<T>& v, const T inZ, const T inW) noexcept
+    constexpr Vec4(const glm::vec<2, T>& v, const T inZ, const T inW) noexcept
         : x(v.x),
           y(v.y),
           z(inZ),
@@ -568,7 +439,7 @@ public:
         return Vec4((*this * (1 - t)) + (that * t));
     }
 
-    constexpr Vec2<T> xy() const noexcept { return Vec2<T>(x, y); }
+    constexpr glm::vec<2, T> xy() const noexcept { return glm::vec<2, T>(x, y); }
 
     constexpr Vec3<T> xyz() const noexcept { return Vec3<T>(x, y, z); }
 
@@ -665,7 +536,7 @@ public:
     constexpr Vec4& operator/=(const T scalar) noexcept { return *this = *this / scalar; }
 };
 
-template<typename T>
+/*template<typename T>
 constexpr Vec2<T>::Vec2(const Vec3<T>& v) noexcept
     : x(v.x),
       y(v.y)
@@ -677,7 +548,7 @@ constexpr Vec2<T>::Vec2(const Vec4<T>& v) noexcept
     : x(v.x),
       y(v.y)
 {
-}
+}*/
 
 template<typename T>
 constexpr Vec3<T>::Vec3(const Vec4<T>& v) noexcept
@@ -1235,7 +1106,6 @@ private:
 };
 
 using Radiansf = Radians<float>;
-using Vec2f = Vec2<float>;
 using Vec3f = Vec3<float>;
 using Vec4f = Vec4<float>;
 using UnitQuatf = UnitQuat<float>;

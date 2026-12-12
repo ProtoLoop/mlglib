@@ -63,23 +63,23 @@ MakeTranslatedRotatedCameraTransform()
     return xform;
 }
 
-Vec2f
-ScreenToNdcForTest(const Vec2f& screenPos, const uint32_t screenWidth, const uint32_t screenHeight)
+glm::vec2
+ScreenToNdcForTest(const glm::vec2& screenPos, const uint32_t screenWidth, const uint32_t screenHeight)
 {
     const float x = screenPos.x / static_cast<float>(screenWidth);
     const float y = screenPos.y / static_cast<float>(screenHeight);
-    return Vec2f((2.0f * x) - 1.0f, 1.0f - (2.0f * y));
+    return glm::vec2((2.0f * x) - 1.0f, 1.0f - (2.0f * y));
 }
 
 Vec3f
 WorldFromScreenPoint(const Frustum& localFrustum,
     const TrTransformf& cameraXform,
-    const Vec2f& screenPos,
+    const glm::vec2& screenPos,
     const float ndcDepth,
     const uint32_t screenWidth,
     const uint32_t screenHeight)
 {
-    const Vec2f ndc = ScreenToNdcForTest(screenPos, screenWidth, screenHeight);
+    const glm::vec2 ndc = ScreenToNdcForTest(screenPos, screenWidth, screenHeight);
     const Mat44f invViewProj = cameraXform.ToMatrix() * localFrustum.GetMatrix().Inverse();
     const Vec4f world = invViewProj * Vec4f(ndc, ndcDepth, 1.0f);
     return world.xyz() / world.w;
@@ -983,9 +983,9 @@ TEST(Frustum, Selection_ContainsOnlySelectedScreenRegion)
     const Frustum selectionFrustum = selectionFrustumResult->Transform(cameraXform);
 
     const Vec3f selectedPoint =
-        WorldFromScreenPoint(localFrustum, cameraXform, Vec2f(54.5f, 38.5f), 0.43f, 137, 89);
+        WorldFromScreenPoint(localFrustum, cameraXform, glm::vec2(54.5f, 38.5f), 0.43f, 137, 89);
     const Vec3f outsideSelectionPoint =
-        WorldFromScreenPoint(localFrustum, cameraXform, Vec2f(14.7f, 39.3f), 0.43f, 137, 89);
+        WorldFromScreenPoint(localFrustum, cameraXform, glm::vec2(14.7f, 39.3f), 0.43f, 137, 89);
 
     EXPECT_EQ(fullFrustum.Contains(BoundingSphere(selectedPoint, 0.017f)), ContainsResult::Inside);
     EXPECT_EQ(selectionFrustum.Contains(BoundingSphere(selectedPoint, 0.017f)),
@@ -1083,62 +1083,62 @@ TEST(Frustum, Selection_ScalingScreenAndRectanglePreservesSelection)
     struct Case
     {
         const char* Name;
-        Vec2f ScreenPoint;
+        glm::vec2 ScreenPoint;
         float NdcDepth;
         ContainsResult Expected;
     };
     const Case cases[] //
         {
             { .Name = "inside",
-                .ScreenPoint = Vec2f(54.5f, 38.5f),
+                .ScreenPoint = glm::vec2(54.5f, 38.5f),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Inside },
             { .Name = "left",
-                .ScreenPoint = Vec2f(14.7f, 39.3f),
+                .ScreenPoint = glm::vec2(14.7f, 39.3f),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Outside },
             { .Name = "right",
-                .ScreenPoint = Vec2f(94, 38.5f),
+                .ScreenPoint = glm::vec2(94, 38.5f),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Outside },
             { .Name = "top",
-                .ScreenPoint = Vec2f(54.5f, 10),
+                .ScreenPoint = glm::vec2(54.5f, 10),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Outside },
             { .Name = "bottom",
-                .ScreenPoint = Vec2f(54.5f, 75),
+                .ScreenPoint = glm::vec2(54.5f, 75),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Outside },
             { .Name = "left intersection",
-                .ScreenPoint = Vec2f(36, 38.5f),
+                .ScreenPoint = glm::vec2(36, 38.5f),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Intersects },
             { .Name = "right intersection",
-                .ScreenPoint = Vec2f(73, 38.5f),
+                .ScreenPoint = glm::vec2(73, 38.5f),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Intersects },
             { .Name = "top intersection",
-                .ScreenPoint = Vec2f(54.5f, 24),
+                .ScreenPoint = glm::vec2(54.5f, 24),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Intersects },
             { .Name = "bottom intersection",
-                .ScreenPoint = Vec2f(54.5f, 53),
+                .ScreenPoint = glm::vec2(54.5f, 53),
                 .NdcDepth = 0.43f,
                 .Expected = ContainsResult::Intersects },
             { .Name = "before near",
-                .ScreenPoint = Vec2f(54.5f, 38.5f),
+                .ScreenPoint = glm::vec2(54.5f, 38.5f),
                 .NdcDepth = -1.0f,
                 .Expected = ContainsResult::Outside },
             { .Name = "beyond far",
-                .ScreenPoint = Vec2f(54.5f, 38.5f),
+                .ScreenPoint = glm::vec2(54.5f, 38.5f),
                 .NdcDepth = 1.001f,
                 .Expected = ContainsResult::Outside },
             { .Name = "near intersection",
-                .ScreenPoint = Vec2f(54.5f, 38.5f),
+                .ScreenPoint = glm::vec2(54.5f, 38.5f),
                 .NdcDepth = 0.0f,
                 .Expected = ContainsResult::Intersects },
             { .Name = "far intersection",
-                .ScreenPoint = Vec2f(54.5f, 38.5f),
+                .ScreenPoint = glm::vec2(54.5f, 38.5f),
                 .NdcDepth = 1.0f,
                 .Expected = ContainsResult::Intersects },
         };

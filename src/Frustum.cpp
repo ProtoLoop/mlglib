@@ -4,13 +4,13 @@
 
 namespace
 {
-Vec2f
-ScreenToNdc(const Vec2f& screenPos, const uint32_t screenWidth, const uint32_t screenHeight)
+glm::vec2
+ScreenToNdc(const glm::vec2& screenPos, const uint32_t screenWidth, const uint32_t screenHeight)
 {
     const float x = screenPos.x / static_cast<float>(screenWidth);
     const float y = screenPos.y / static_cast<float>(screenHeight);
 
-    return Vec2f((2.0f * x) - 1.0f, 1.0f - (2.0f * y));
+    return glm::vec2((2.0f * x) - 1.0f, 1.0f - (2.0f * y));
 }
 
 Vec4f
@@ -154,18 +154,18 @@ Frustum::Frustum(const Projection::Perspective& settings,
         scrH = 1;
     }
     // Screen space points.
-    const Vec2f p00(static_cast<float>(selectRect.GetX()), static_cast<float>(selectRect.GetY()));
-    const Vec2f p11 = p00
-        + Vec2f(static_cast<float>(selectRect.GetWidth()),
+    const glm::vec2 p00(static_cast<float>(selectRect.GetX()), static_cast<float>(selectRect.GetY()));
+    const glm::vec2 p11 = p00
+        + glm::vec2(static_cast<float>(selectRect.GetWidth()),
             static_cast<float>(selectRect.GetHeight()));
-    const Vec2f p01(p00.x, p11.y);
-    const Vec2f p10(p11.x, p00.y);
+    const glm::vec2 p01(p00.x, p11.y);
+    const glm::vec2 p10(p11.x, p00.y);
 
     // Normalized device coordinates.
-    const Vec2f ndc00 = ScreenToNdc(p00, srcW, scrH);
-    const Vec2f ndc11 = ScreenToNdc(p11, srcW, scrH);
-    const Vec2f ndc01 = ScreenToNdc(p01, srcW, scrH);
-    const Vec2f ndc10 = ScreenToNdc(p10, srcW, scrH);
+    const glm::vec2 ndc00 = ScreenToNdc(p00, srcW, scrH);
+    const glm::vec2 ndc11 = ScreenToNdc(p11, srcW, scrH);
+    const glm::vec2 ndc01 = ScreenToNdc(p01, srcW, scrH);
+    const glm::vec2 ndc10 = ScreenToNdc(p10, srcW, scrH);
 
     // Unprojected rays in camera space.
     const float tanHalfFov = std::tan(settings.Fov.GetValue() * 0.5f);
