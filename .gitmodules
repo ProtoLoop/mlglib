@@ -31,3 +31,6 @@
 [submodule "thirdparty/astc-encoder"]
 	path = thirdparty/astc-encoder
 	url = https://github.com/ARM-software/astc-encoder.git
+[submodule "thirdparty/glm"]
+	path = thirdparty/glm
+	url = https://github.com/g-truc/glm.git
