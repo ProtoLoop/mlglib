@@ -73,47 +73,47 @@ CameraActor::Update(const InputMapper& inputMapper, const float deltaSeconds)
     float actionValue = 0;
 
     UnitQuatf yaw = UnitQuatf::Identity(), pitch = UnitQuatf::Identity();
-    Vec3f moveDelta(0);
+    glm::vec3 moveDelta(0);
 
     UnitQuatf curRot = m_CameraNode->GetRotation();
-    Vec3f curPos = m_CameraNode->GetTranslation();
+    glm::vec3 curPos = m_CameraNode->GetTranslation();
 
     if(inputMapper.IsActionTriggered(CommonActionIds::MoveForward, actionValue))
     {
-        moveDelta += curRot * Vec3f(0, 0, actionValue);
+        moveDelta += curRot * glm::vec3(0, 0, actionValue);
     }
     if(inputMapper.IsActionTriggered(CommonActionIds::MoveBackward, actionValue))
     {
-        moveDelta += curRot * Vec3f(0, 0, actionValue);
+        moveDelta += curRot * glm::vec3(0, 0, actionValue);
     }
     if(inputMapper.IsActionTriggered(CommonActionIds::MoveLeft, actionValue))
     {
-        moveDelta += curRot * Vec3f(actionValue, 0, 0);
+        moveDelta += curRot * glm::vec3(actionValue, 0, 0);
     }
     if(inputMapper.IsActionTriggered(CommonActionIds::MoveRight, actionValue))
     {
-        moveDelta += curRot * Vec3f(actionValue, 0, 0);
+        moveDelta += curRot * glm::vec3(actionValue, 0, 0);
     }
     if(inputMapper.IsActionTriggered(CommonActionIds::MoveUp, actionValue))
     {
-        moveDelta += curRot * Vec3f(0, actionValue, 0);
+        moveDelta += curRot * glm::vec3(0, actionValue, 0);
     }
     if(inputMapper.IsActionTriggered(CommonActionIds::MoveDown, actionValue))
     {
-        moveDelta += curRot * Vec3f(0, actionValue, 0);
+        moveDelta += curRot * glm::vec3(0, actionValue, 0);
     }
     if(inputMapper.IsActionTriggered(CommonActionIds::MoveUpDown, actionValue))
     {
-        moveDelta += curRot * Vec3f(0, actionValue, 0);
+        moveDelta += curRot * glm::vec3(0, actionValue, 0);
     }
     if(inputMapper.IsActionTriggered(CommonActionIds::LookLeftRight, actionValue))
     {
-        yaw = ClampRot(actionValue, Vec3f::YAXIS());
+        yaw = ClampRot(actionValue, glm::vec3{0,1,0});
         m_TargetRotation = yaw * m_TargetRotation;
     }
     if(inputMapper.IsActionTriggered(CommonActionIds::LookUpDown, actionValue))
     {
-        pitch = ClampRot(actionValue, Vec3f::XAXIS());
+        pitch = ClampRot(actionValue, glm::vec3{1,0,0});
         m_TargetRotation = m_TargetRotation * pitch;
     }
 
@@ -125,7 +125,7 @@ CameraActor::Update(const InputMapper& inputMapper, const float deltaSeconds)
     const float dtT = deltaSeconds / kTransformTimeToTarget;
     // const float dtR = deltaSeconds / kRotationTimeToTarget;
 
-    curPos = curPos.Lerp(m_TargetTranslation, dtT);
+    curPos += (m_TargetTranslation - curPos) * dtT;
     // m_CurrentTransform.R = m_CurrentTransform.R.Lerp(m_TargetTransform.R, dtR);
     curRot = m_TargetRotation;
 
@@ -134,7 +134,7 @@ CameraActor::Update(const InputMapper& inputMapper, const float deltaSeconds)
 }
 
 void
-CameraActor::SetTranslation(const Vec3f& location)
+CameraActor::SetTranslation(const glm::vec3& location)
 {
     m_TargetTranslation = location;
     m_CameraNode->SetTranslation(location);

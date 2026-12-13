@@ -204,12 +204,12 @@ Mat44<T>::Transpose() const noexcept
 
 template<typename T>
 void
-Mat44<T>::Decompose(Vec3<T>& translation, UnitQuat<T>& rotation, Vec3<T>& scale) const noexcept
+Mat44<T>::Decompose(glm::vec<3, T>& translation, UnitQuat<T>& rotation, glm::vec<3, T>& scale) const noexcept
 {
     const auto& mm = *this;
 
     // Extract translation (column 3)
-    translation = Vec3<T>(mm[3][0], mm[3][1], mm[3][2]);
+    translation = glm::vec<3, T>(mm[3][0], mm[3][1], mm[3][2]);
 
     // Extract scale (length of basis columns)
     scale.x = std::sqrt((mm[0][0] * mm[0][0]) + (mm[0][1] * mm[0][1]) + (mm[0][2] * mm[0][2]));
@@ -443,7 +443,7 @@ template Mat44<float> Mat44<float>::Inverse() const noexcept;
 template Mat44<float> Mat44<float>::InverseAffine() const noexcept;
 template Mat44<float> Mat44<float>::Transpose() const noexcept;
 template void Mat44<float>::Decompose(
-    Vec3<float>& translation, UnitQuat<float>& rotation, Vec3<float>& scale) const noexcept;
+    glm::vec3& translation, UnitQuat<float>& rotation, glm::vec3& scale) const noexcept;
 template Mat44<float> Mat44<float>::PerspectiveLH(const Radians<float> fov,
     const float aspectRatio,
     const float nearClip,

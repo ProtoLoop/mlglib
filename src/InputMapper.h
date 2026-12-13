@@ -400,8 +400,8 @@ private:
     std::array<ButtonState, kMaxMouseButtons> m_MouseButtonStates{};
 
     // Mouse move and wheel deltas this frame.
-    Vec3f m_MouseDelta{ 0, 0, 0 };
-    Vec3f m_MouseWheelDelta{ 0, 0, 0 };
+    glm::vec3 m_MouseDelta{ 0, 0, 0 };
+    glm::vec3 m_MouseWheelDelta{ 0, 0, 0 };
 
     bool m_InFrame{ false };
 };

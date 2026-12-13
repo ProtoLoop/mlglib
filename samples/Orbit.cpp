@@ -109,7 +109,7 @@ LoadLevel(System& system)
 
         const float radius = model.Radius;
         const float mass = radius;
-        const Vec3f position //
+        const glm::vec3 position //
             {
                 disF(gen) * kDispersionRadius,
                 disF(gen) * kDispersionRadius,
@@ -133,13 +133,13 @@ LoadLevel(System& system)
                             .Shape =
                                 SphereDef //
                             {
-                                .Center = Vec3f(0),
+                                .Center = glm::vec3(0),
                                 .Radius = radius,
                             },
                             /*BoxDef //
                             {
-                                .Center = Vec3f(0),
-                                .HalfExtents = Vec3f(radius),
+                                .Center = glm::vec3(0),
+                                .HalfExtents = glm::vec3(radius),
                             },*/
                             .CollisionType = CollisionType::Block,
                         },
@@ -190,8 +190,8 @@ ApplyRandomVelocities(Scene& scene)
 
     for(PhysicsNode& node : scene.GetAllPhysicsNodes())
     {
-        const Vec3f randomNormal = Vec3f{ dis(gen), dis(gen), dis(gen) }.Normalize();
-        const Vec3f randomVel =
+        const glm::vec3 randomNormal = glm::normalize(glm::vec3{ dis(gen), dis(gen), dis(gen) });
+        const glm::vec3 randomVel =
             randomNormal * (kMinSpeed + (std::abs(dis(gen)) * (kMaxSpeed - kMinSpeed)));
 
         node.SetLinearVelocity(randomVel);
@@ -362,7 +362,7 @@ ApplyGravity(Scene& scene, ThreadPool& threadPool)
     for(size_t i = 0; i < physNodes.size(); ++i)
     {
         const PhysicsNode& node = physNodes[i];
-        const Vec3f lv = node.GetPosition();
+        const glm::vec3 lv = node.GetPosition();
         positions.X[i] = lv.x;
         positions.Y[i] = lv.y;
         positions.Z[i] = lv.z;
@@ -482,7 +482,7 @@ ApplyGravity(Scene& scene, ThreadPool& threadPool)
             fy += batch.ForceY[i];
             fz += batch.ForceZ[i];
         }
-        physNodes[i].AddForce(Vec3f(fx, fy, fz));
+        physNodes[i].AddForce(glm::vec3(fx, fy, fz));
     }
 
     for(const auto& batch : batches)
@@ -504,14 +504,14 @@ ApplyExplosionImpulse(Scene& scene, const float magnitude)
     for(PhysicsNode& node : scene.GetAllPhysicsNodes())
     {
         // Randomize the direction of the impulse.
-        const Vec3f normal //
+        const glm::vec3 normal //
             {
                 dis(gen) * (sign(gen) ? 1.0f : -1.0f),
                 dis(gen) * (sign(gen) ? 1.0f : -1.0f),
                 dis(gen) * (sign(gen) ? 1.0f : -1.0f),
             };
 
-        const Vec3f impulse = normal.Normalize() * magnitude;
+        const glm::vec3 impulse = glm::normalize(normal) * magnitude;
         node.ApplyImpulse(impulse);
     }
 }
@@ -519,7 +519,7 @@ ApplyExplosionImpulse(Scene& scene, const float magnitude)
 void
 StopAllMovement(Scene& scene)
 {
-    constexpr Vec3f zeroVelocity{ 0 };
+    constexpr glm::vec3 zeroVelocity{ 0 };
 
     for(PhysicsNode& node : scene.GetAllPhysicsNodes())
     {
@@ -612,7 +612,7 @@ MainLoop()
     CameraActor cameraActor(system->GetInputMapper(), cameraNode);
 
     constexpr float kInitialCameraDistance = 40.0f;
-    constexpr Vec3f kInitialCameraPos{ 0, 0, -kInitialCameraDistance };
+    constexpr glm::vec3 kInitialCameraPos{ 0, 0, -kInitialCameraDistance };
 
     cameraActor.SetTranslation(kInitialCameraPos);
 
@@ -652,8 +652,8 @@ MainLoop()
 
     bool isCameraActorActive = false;
 
-    std::vector<Vec3f> savedLinearVel;
-    std::vector<Vec3f> savedAngularVel;
+    std::vector<glm::vec3> savedLinearVel;
+    std::vector<glm::vec3> savedAngularVel;
 
     while(!system->ShouldQuit())
     {

@@ -7,14 +7,11 @@
 #include <limits>
 #include <numbers>
 
+#include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-//template<typename T>
-//class Vec2;
-template<typename T>
-class Vec3;
 template<typename T>
 class Vec4;
 template<typename T>
@@ -22,9 +19,9 @@ class Mat44;
 
 // For binary operators we prefer friend functions to allow for implicit conversions on both sides
 // of the operator. For example:
-//     Vec3f v(1.0f, 2.0f, 3.0f);
-//     Vec3f result = 2.0f * v; // Implicitly converts 2.0f to Vec3f(2.0f, 2.0f, 2.0f) and calls
-//     operator*(Vec3f, Vec3f)
+//     glm::vec3 v(1.0f, 2.0f, 3.0f);
+//     glm::vec3 result = 2.0f * v; // Implicitly converts 2.0f to glm::vec3(2.0f, 2.0f, 2.0f) and calls
+//     operator*(glm::vec3, glm::vec3)
 
 // That's just an example.  In general it's an anti pattern to allow implicit conversions.
 // But in cases where we do have implicit conversions we want binary operators to work.
@@ -200,7 +197,7 @@ private:
     RepType m_Value{ 0 };
 };
 
-template<typename T>
+/*template<typename T>
 class Vec3
 {
     static_assert(std::is_floating_point_v<T>, "Vec3 requires a floating-point type");
@@ -369,7 +366,7 @@ public:
     constexpr Vec3& operator*=(const T scalar) noexcept { return *this = *this * scalar; }
 
     constexpr Vec3& operator/=(const T scalar) noexcept { return *this = *this / scalar; }
-};
+};*/
 
 template<typename T>
 class Vec4
@@ -415,7 +412,7 @@ public:
     {
     }
 
-    constexpr Vec4(const Vec3<T>& v, const T inW) noexcept
+    constexpr Vec4(const glm::vec<3, T>& v, const T inW) noexcept
         : x(v.x),
           y(v.y),
           z(v.z),
@@ -441,7 +438,7 @@ public:
 
     constexpr glm::vec<2, T> xy() const noexcept { return glm::vec<2, T>(x, y); }
 
-    constexpr Vec3<T> xyz() const noexcept { return Vec3<T>(x, y, z); }
+    constexpr glm::vec<3, T> xyz() const noexcept { return glm::vec<3, T>(x, y, z); }
 
     constexpr friend bool operator==(const Vec4& a, const Vec4& b) noexcept
     {
@@ -536,28 +533,6 @@ public:
     constexpr Vec4& operator/=(const T scalar) noexcept { return *this = *this / scalar; }
 };
 
-/*template<typename T>
-constexpr Vec2<T>::Vec2(const Vec3<T>& v) noexcept
-    : x(v.x),
-      y(v.y)
-{
-}
-
-template<typename T>
-constexpr Vec2<T>::Vec2(const Vec4<T>& v) noexcept
-    : x(v.x),
-      y(v.y)
-{
-}*/
-
-template<typename T>
-constexpr Vec3<T>::Vec3(const Vec4<T>& v) noexcept
-    : x(v.x),
-      y(v.y),
-      z(v.z)
-{
-}
-
 template<typename T>
 class UnitQuat
 {
@@ -590,7 +565,7 @@ public:
     {
     }
 
-    constexpr UnitQuat(const Radians<T> angle, const Vec3<T>& axis) noexcept
+    constexpr UnitQuat(const Radians<T> angle, const glm::vec<3, T>& axis) noexcept
     {
         const Radians<T> ao2 = angle * T{ 0.5 };
         const T s = ao2.Sin();
@@ -604,7 +579,7 @@ public:
     /// When 1 - abs(normalized direction.y) <= 1e-6, instead keeps local +X
     /// as close to world +X as possible. Switching preferences can cause a roll discontinuity.
     /// Invalid directions or lengths <= 1e-6 trigger verification and return identity.
-    static UnitQuat FromZDirection(const Vec3<T>& direction)
+    static UnitQuat FromZDirection(const glm::vec<3, T>& direction)
     {
         constexpr T kMinLength = static_cast<T>(1e-6);
         constexpr T kPoleTolerance = static_cast<T>(1e-6);
@@ -616,22 +591,22 @@ public:
             return UnitQuat::Identity();
         }
 
-        const Vec3<T> forward = direction / len;
-        Vec3<T> right{};
-        Vec3<T> up{};
+        const glm::vec<3, T> forward = direction / len;
+        glm::vec<3, T> right{};
+        glm::vec<3, T> up{};
         if(T{ 1 } - std::abs(forward.y) > kPoleTolerance)
         {
             // Project world +Y onto the plane perpendicular to forward by
             // constructing right first, then the closest perpendicular up axis.
-            right = Vec3<T>::YAXIS().Cross(forward).Normalize();
-            up = forward.Cross(right);
+            right = glm::normalize(glm::cross(glm::vec<3, T>{0,1,0}, forward));
+            up = glm::cross(forward, right);
         }
         else
         {
             // Near either Y pole, world +Y cannot reliably determine roll.
             // Prefer world +X as right instead, without changing forward.
-            up = forward.Cross(Vec3<T>::XAXIS()).Normalize();
-            right = up.Cross(forward);
+            up = glm::normalize(glm::cross(forward, glm::vec<3, T>{1,0,0}));
+            right = glm::cross(up, forward);
         }
 
         return FromBasis(right, up, forward);
@@ -640,7 +615,7 @@ public:
     /// Creates a rotation from its local X, Y, and Z axes expressed in world space.
     /// The axes must be unit length, mutually perpendicular, and describe a rotation,
     /// not a reflection. They are the columns of the corresponding rotation matrix.
-    static UnitQuat FromBasis(const Vec3<T>& right, const Vec3<T>& up, const Vec3<T>& forward)
+    static UnitQuat FromBasis(const glm::vec<3, T>& right, const glm::vec<3, T>& up, const glm::vec<3, T>& forward)
     {
         // Choose a well-conditioned component when converting to a quaternion,
         // including for half-turns such as facing -Z.
@@ -699,12 +674,12 @@ public:
         return a.m_Vec == b.m_Vec;
     }
 
-    constexpr friend Vec3<T> operator*(const UnitQuat& q, const Vec3<T>& vec) noexcept
+    constexpr friend glm::vec<3, T> operator*(const UnitQuat& q, const glm::vec<3, T>& vec) noexcept
     {
         // Assumes a unit quaternion.
-        const Vec3<T> u{ q.m_Vec };
-        const Vec3<T> t = u.Cross(vec) * T{ 2 };
-        return vec + (q.m_Vec.w * t) + u.Cross(t);
+        const glm::vec<3, T> u{ q.m_Vec.x, q.m_Vec.y, q.m_Vec.z };
+        const glm::vec<3, T> t = glm::cross(u, vec) * T{ 2 };
+        return vec + (q.m_Vec.w * t) + glm::cross(u, t);
     }
 
     constexpr friend UnitQuat operator*(const UnitQuat& a, const UnitQuat& b) noexcept
@@ -814,7 +789,7 @@ public:
         return *this * vector;
     }
 
-    [[nodiscard]] constexpr Vec4<T> Mul(const Vec3<T>& vector) const noexcept
+    [[nodiscard]] constexpr Vec4<T> Mul(const glm::vec<3, T>& vector) const noexcept
     {
         return *this * vector;
     }
@@ -832,7 +807,7 @@ public:
 
     [[nodiscard]] Mat44 Transpose() const noexcept;
 
-    void Decompose(Vec3<T>& translation, UnitQuat<T>& rotation, Vec3<T>& scale) const noexcept;
+    void Decompose(glm::vec<3, T>& translation, UnitQuat<T>& rotation, glm::vec<3, T>& scale) const noexcept;
 
     constexpr Vec4<T>& operator[](size_t index) noexcept { return m[index]; }
 
@@ -851,7 +826,7 @@ public:
             + (mat.m[3] * vector.w);
     }
 
-    constexpr friend Vec4<T> operator*(const Mat44& mat, const Vec3<T>& vector) noexcept
+    constexpr friend Vec4<T> operator*(const Mat44& mat, const glm::vec<3, T>& vector) noexcept
     {
         return (mat.m[0] * vector.x) + (mat.m[1] * vector.y) + (mat.m[2] * vector.z) + mat.m[3];
     }
@@ -876,12 +851,12 @@ class TrTransform
 public:
     using ValueType = NumType;
 
-    UnitQuat<NumType> R{ Radians<NumType>{ 0 }, Vec3<NumType>{ 0, 1, 0 } };
-    Vec3<NumType> T{ 0 };
+    UnitQuat<NumType> R{ Radians<NumType>{ 0 }, glm::vec<3, NumType>{ 0, 1, 0 } };
+    glm::vec<3, NumType> T{ 0 };
 
     static constexpr TrTransform Identity() noexcept
     {
-        return TrTransform{ UnitQuat<NumType>::Identity(), Vec3<NumType>{ 0 } };
+        return TrTransform{ UnitQuat<NumType>::Identity(), glm::vec<3, NumType>{ 0 } };
     }
 
     Mat44<NumType> ToMatrix() const noexcept;
@@ -890,23 +865,23 @@ public:
 
     [[nodiscard]] TrTransform Inverse() const noexcept;
 
-    constexpr Vec3<NumType> LocalXAxis() const noexcept
+    constexpr glm::vec<3, NumType> LocalXAxis() const noexcept
     {
-        return (R * Vec3<NumType>::XAXIS()).Normalize();
+        return (R * glm::vec<3, NumType>::XAXIS()).Normalize();
     }
 
-    constexpr Vec3<NumType> LocalYAxis() const noexcept
+    constexpr glm::vec<3, NumType> LocalYAxis() const noexcept
     {
-        return (R * Vec3<NumType>::YAXIS()).Normalize();
+        return (R * glm::vec<3, NumType>::YAXIS()).Normalize();
     }
 
-    constexpr Vec3<NumType> LocalZAxis() const noexcept
+    constexpr glm::vec<3, NumType> LocalZAxis() const noexcept
     {
-        return (R * Vec3<NumType>::ZAXIS()).Normalize();
+        return (R * glm::vec<3, NumType>::ZAXIS()).Normalize();
     }
 
-    constexpr friend Vec3<NumType> operator*(const TrTransform& transform,
-        const Vec3<NumType>& point) noexcept
+    constexpr friend glm::vec<3, NumType> operator*(const TrTransform& transform,
+        const glm::vec<3, NumType>& point) noexcept
     {
         return (transform.R * point) + transform.T;
     }
@@ -925,15 +900,15 @@ class TrsTransform
 public:
     using ValueType = NumType;
 
-    UnitQuat<NumType> R{ Radians<NumType>{ 0 }, Vec3<NumType>{ 0, 1, 0 } };
-    Vec3<NumType> T{ 0 };
-    Vec3<NumType> S{ 1 };
+    UnitQuat<NumType> R{ Radians<NumType>{ 0 }, glm::vec<3, NumType>{ 0, 1, 0 } };
+    glm::vec<3, NumType> T{ 0 };
+    glm::vec<3, NumType> S{ 1 };
 
     static constexpr TrsTransform Identity() noexcept
     {
         return TrsTransform{ UnitQuat<NumType>::Identity(),
-            Vec3<NumType>{ 0 },
-            Vec3<NumType>{ 1 } };
+            glm::vec<3, NumType>{ 0 },
+            glm::vec<3, NumType>{ 1 } };
     }
 
     static TrsTransform FromMatrix(const Mat44<NumType>& mat) noexcept;
@@ -942,23 +917,23 @@ public:
 
     TrTransform<NumType> ToTrTransform() const noexcept { return TrTransform<NumType>{ R, T }; }
 
-    constexpr Vec3<NumType> LocalXAxis() const noexcept
+    constexpr glm::vec<3, NumType> LocalXAxis() const noexcept
     {
-        return (R * Vec3<NumType>::XAXIS()).Normalize();
+        return glm::normalize(R * glm::vec<3, NumType>{1,0,0});
     }
 
-    constexpr Vec3<NumType> LocalYAxis() const noexcept
+    constexpr glm::vec<3, NumType> LocalYAxis() const noexcept
     {
-        return (R * Vec3<NumType>::YAXIS()).Normalize();
+        return glm::normalize(R * glm::vec<3, NumType>{0,1,0});
     }
 
-    constexpr Vec3<NumType> LocalZAxis() const noexcept
+    constexpr glm::vec<3, NumType> LocalZAxis() const noexcept
     {
-        return (R * Vec3<NumType>::ZAXIS()).Normalize();
+        return glm::normalize(R * glm::vec<3, NumType>{0,0,1});
     }
 
-    constexpr friend Vec3<NumType> operator*(const TrsTransform<NumType>& transform,
-        const Vec3<NumType>& point) noexcept
+    constexpr friend glm::vec<3, NumType> operator*(const TrsTransform<NumType>& transform,
+        const glm::vec<3, NumType>& point) noexcept
     {
         return (transform.R * (point * transform.S)) + transform.T;
     }
@@ -974,7 +949,7 @@ template<typename NumType>
 TrsTransform<NumType>
 TrTransform<NumType>::ToTrsTransform() const noexcept
 {
-    return TrsTransform<NumType>{ R, T, Vec3<NumType>{ 1 } };
+    return TrsTransform<NumType>{ R, T, glm::vec<3, NumType>{ 1 } };
 }
 
 class Dimension2d
@@ -1106,7 +1081,6 @@ private:
 };
 
 using Radiansf = Radians<float>;
-using Vec3f = Vec3<float>;
 using Vec4f = Vec4<float>;
 using UnitQuatf = UnitQuat<float>;
 using Mat44f = Mat44<float>;

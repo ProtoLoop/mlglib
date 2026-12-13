@@ -155,8 +155,8 @@ MainLoop()
     constexpr float kDefaultCameraYaw = 90.0f; // Degrees
 
     const Radiansf cameraYaw = Radiansf::FromDegrees(kDefaultCameraYaw);
-    const UnitQuatf cameraRot = UnitQuatf(cameraYaw, Vec3f::YAXIS());
-    const Vec3f cameraPos{ 0, kDefaultCameraHeight, 0 };
+    const UnitQuatf cameraRot = UnitQuatf(cameraYaw, glm::vec3{0,1,0});
+    const glm::vec3 cameraPos{ 0, kDefaultCameraHeight, 0 };
 
     cameraActor.SetTranslation(cameraPos);
     cameraActor.SetRotation(cameraRot);

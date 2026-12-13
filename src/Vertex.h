@@ -1,16 +1,15 @@
 #pragma once
 
-#include "VecMath.h"
-
 #include <climits>
+#include <glm/vec3.hpp>
 
 struct UV2
 {
     float u, v;
 };
 
-using VertexPos = Vec3f;
-using VertexNormal = Vec3f;
+using VertexPos = glm::vec3;
+using VertexNormal = glm::vec3;
 
 template<size_t NUM_UVS>
 struct VertexT

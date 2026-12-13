@@ -183,7 +183,7 @@ ShapeDefs::Ball(const BallParams& params)
         };
 
         // Normalize to sphere
-        mid = mid.Normalize();
+        mid = glm::normalize(mid);
 
         const VertexIndex newIdx = static_cast<VertexIndex>(vertices.size());
         vertices.push_back(Vertex{ .pos = mid, .normal{mid.x, mid.y, mid.z}, .uvs{} });
@@ -462,11 +462,11 @@ ShapeDefs::Cone(const ConeParams& params)
         const float x2 = params.Radius2 * cosTheta;
         const float z2 = params.Radius2 * sinTheta;
 
-        const VertexNormal normal = VertexNormal{
+        const VertexNormal normal = glm::normalize(VertexNormal{
             cosTheta * normalXZ,
             normalY,
             sinTheta * normalXZ
-        }.Normalize();
+        });
 
         // Bottom vertex
         vertices.push_back(Vertex{ .pos{ x1, -halfHeight, z1 }, .normal = normal,

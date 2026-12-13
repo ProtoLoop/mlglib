@@ -360,8 +360,8 @@ View::CullMeshes(const TrTransformf& wsCameraXForm, const Frustum& frustum)
 
     m_CulledMeshes.clear();
 
-    const Vec3f cameraPos = wsCameraXForm.T;
-    const Vec3f cameraForward = wsCameraXForm.R * Vec3f::ZAXIS();
+    const glm::vec3 cameraPos = wsCameraXForm.T;
+    const glm::vec3 cameraForward = wsCameraXForm.R * glm::vec3{0,0,1};
     const Frustum wsFrustum = frustum.Transform(wsCameraXForm);
 
     for(const ModelNode& modelNode : m_Scene->GetAllModelNodes())
@@ -390,7 +390,7 @@ View::CullMeshes(const TrTransformf& wsCameraXForm, const Frustum& frustum)
 
                 // Camera space depth of the mesh's bounding sphere center.
                 // Used for depth sorting.
-                const float depth = cameraForward.Dot(wsMeshBounds.GetCenter() - cameraPos);
+                const float depth = glm::dot(cameraForward, wsMeshBounds.GetCenter() - cameraPos);
 
                 m_CulledMeshes.emplace_back(mesh, instanceIndex++, alphaMode, depth);
             }
@@ -413,7 +413,7 @@ View::CullMeshes(const TrTransformf& wsCameraXForm, const Frustum& frustum)
 
                 // Camera space depth of the mesh's bounding sphere center.
                 // Used for depth sorting.
-                const float depth = cameraForward.Dot(wsMeshBounds.GetCenter() - cameraPos);
+                const float depth = glm::dot(cameraForward, wsMeshBounds.GetCenter() - cameraPos);
 
                 m_CulledMeshes.emplace_back(mesh, instanceIndex - 1, alphaMode, depth);
             }
@@ -496,7 +496,7 @@ View::RenderShadowPass(const TrTransformf& cameraWsXForm,
     // IOW, the dimensions of this box don't change as the camera moves so it keeps
     // the ortho proj stable.
     const BoundingBox camSpaceBbox = BoundingBox::FromVertices(corners);
-    const Vec3f& csHalfExtents = camSpaceBbox.GetHalfExtents();
+    const glm::vec3& csHalfExtents = camSpaceBbox.GetHalfExtents();
     const float radius = std::hypot(csHalfExtents.x, csHalfExtents.y, csHalfExtents.z);
 
     // Compute the matrix that transforms from camera space to light space. Only use the rotation
@@ -505,7 +505,7 @@ View::RenderShadowPass(const TrTransformf& cameraWsXForm,
     const Mat44f m = lightWsXForm.R.Inverse().ToMatrix() * cameraWsXForm.ToMatrix();
 
     // Transform the camera frustum corners into light space.
-    const std::array<Vec3f, std::size(corners)> lightSpaceCorners = //
+    const std::array<glm::vec3, std::size(corners)> lightSpaceCorners = //
         {
             (m * Vec4f(corners[0], 1)).xyz(),
             (m * Vec4f(corners[1], 1)).xyz(),
@@ -540,7 +540,7 @@ View::RenderShadowPass(const TrTransformf& cameraWsXForm,
 
     // Position the lightcam back from the front face by a distance
     // equal to the near clip.
-    Vec3f position;
+    glm::vec3 position;
     position.x = lightSpaceBbox.GetCenter().x;
     position.y = lightSpaceBbox.GetCenter().y;
     position.z = orthoMinZ - nearClip - kExtraDepth;

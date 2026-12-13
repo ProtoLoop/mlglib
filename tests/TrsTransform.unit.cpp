@@ -12,7 +12,7 @@ namespace
 constexpr float EPS = 1e-5f;
 
 void
-ExpectVec3Near(const Vec3f& actual, const Vec3f& expected, float eps = EPS)
+ExpectVec3Near(const glm::vec3& actual, const glm::vec3& expected, float eps = EPS)
 {
     EXPECT_NEAR(actual.x, expected.x, eps);
     EXPECT_NEAR(actual.y, expected.y, eps);
@@ -45,45 +45,45 @@ TEST(TrsTransformf, DefaultConstruction)
 {
     const TrsTransformf trs{};
 
-    EXPECT_EQ(trs.T, Vec3f(0.0f));
-    EXPECT_EQ(trs.S, Vec3f(1.0f));
+    EXPECT_EQ(trs.T, glm::vec3(0.0f));
+    EXPECT_EQ(trs.S, glm::vec3(1.0f));
     EXPECT_EQ(trs.R, UnitQuatf(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
 TEST(TrsTransformf, ToMatrix_AppliesScaleRotationTranslation)
 {
     TrsTransformf trs;
-    trs.T = Vec3f(10.0f, -2.0f, 5.0f);
-    trs.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 2.0f), Vec3f::ZAXIS());
-    trs.S = Vec3f(2.0f, 3.0f, 4.0f);
+    trs.T = glm::vec3(10.0f, -2.0f, 5.0f);
+    trs.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 2.0f), glm::vec3{0,0,1});
+    trs.S = glm::vec3(2.0f, 3.0f, 4.0f);
 
     const Mat44f m = trs.ToMatrix();
 
-    ExpectVec4Near(m * Vec3f(1.0f, 0.0f, 0.0f), Vec4f(10.0f, 0.0f, 5.0f, 1.0f));
-    ExpectVec4Near(m * Vec3f(0.0f, 1.0f, 0.0f), Vec4f(7.0f, -2.0f, 5.0f, 1.0f));
-    ExpectVec4Near(m * Vec3f(0.0f, 0.0f, 1.0f), Vec4f(10.0f, -2.0f, 9.0f, 1.0f));
+    ExpectVec4Near(m * glm::vec3(1.0f, 0.0f, 0.0f), Vec4f(10.0f, 0.0f, 5.0f, 1.0f));
+    ExpectVec4Near(m * glm::vec3(0.0f, 1.0f, 0.0f), Vec4f(7.0f, -2.0f, 5.0f, 1.0f));
+    ExpectVec4Near(m * glm::vec3(0.0f, 0.0f, 1.0f), Vec4f(10.0f, -2.0f, 9.0f, 1.0f));
 }
 
 TEST(TrsTransformf, MultiplyOperator_Vec3_MatchesMatrixTransform)
 {
     TrsTransformf trs;
-    trs.T = Vec3f(4.0f, -1.0f, 2.0f);
-    trs.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 2.0f), Vec3f::ZAXIS());
-    trs.S = Vec3f(2.0f, 3.0f, 4.0f);
+    trs.T = glm::vec3(4.0f, -1.0f, 2.0f);
+    trs.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 2.0f), glm::vec3{0,0,1});
+    trs.S = glm::vec3(2.0f, 3.0f, 4.0f);
 
-    const Vec3f point(1.0f, 2.0f, -1.0f);
-    const Vec3f transformed = trs * point;
+    const glm::vec3 point(1.0f, 2.0f, -1.0f);
+    const glm::vec3 transformed = trs * point;
 
     const Vec4f expected4 = trs.ToMatrix() * point;
-    ExpectVec3Near(transformed, Vec3f(expected4));
+    ExpectVec3Near(transformed, glm::vec3(expected4.xyz()));
 }
 
 TEST(TrsTransformf, FromMatrix_RoundTrip)
 {
     TrsTransformf source;
-    source.T = Vec3f(-7.0f, 8.0f, 1.5f);
-    source.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 5.0f), Vec3f::YAXIS());
-    source.S = Vec3f(1.25f, 2.5f, 0.75f);
+    source.T = glm::vec3(-7.0f, 8.0f, 1.5f);
+    source.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 5.0f), glm::vec3{0,1,0});
+    source.S = glm::vec3(1.25f, 2.5f, 0.75f);
 
     const Mat44f matrix = source.ToMatrix();
 
@@ -96,27 +96,27 @@ TEST(TrsTransformf, FromMatrix_RoundTrip)
 TEST(TrsTransformf, LocalAxes_FollowRotation)
 {
     TrsTransformf trs;
-    trs.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 2.0f), Vec3f::ZAXIS());
+    trs.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 2.0f), glm::vec3{0,0,1});
 
-    const Vec3f xAxis = trs.LocalXAxis();
-    const Vec3f yAxis = trs.LocalYAxis();
-    const Vec3f zAxis = trs.LocalZAxis();
+    const glm::vec3 xAxis = trs.LocalXAxis();
+    const glm::vec3 yAxis = trs.LocalYAxis();
+    const glm::vec3 zAxis = trs.LocalZAxis();
 
-    ExpectVec3Near(xAxis, Vec3f(0.0f, 1.0f, 0.0f));
-    ExpectVec3Near(yAxis, Vec3f(-1.0f, 0.0f, 0.0f));
-    ExpectVec3Near(zAxis, Vec3f(0.0f, 0.0f, 1.0f));
+    ExpectVec3Near(xAxis, glm::vec3(0.0f, 1.0f, 0.0f));
+    ExpectVec3Near(yAxis, glm::vec3(-1.0f, 0.0f, 0.0f));
+    ExpectVec3Near(zAxis, glm::vec3(0.0f, 0.0f, 1.0f));
 
-    EXPECT_NEAR(xAxis.Length(), 1.0f, EPS);
-    EXPECT_NEAR(yAxis.Length(), 1.0f, EPS);
-    EXPECT_NEAR(zAxis.Length(), 1.0f, EPS);
+    EXPECT_NEAR(glm::length(xAxis), 1.0f, EPS);
+    EXPECT_NEAR(glm::length(yAxis), 1.0f, EPS);
+    EXPECT_NEAR(glm::length(zAxis), 1.0f, EPS);
 }
 
 TEST(TrsTransformf, Equality)
 {
     TrsTransformf a;
-    a.T = Vec3f(1.0f, 2.0f, 3.0f);
-    a.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 4.0f), Vec3f::XAXIS());
-    a.S = Vec3f(2.0f, 2.0f, 2.0f);
+    a.T = glm::vec3(1.0f, 2.0f, 3.0f);
+    a.R = UnitQuatf(Radiansf(std::numbers::pi_v<float> / 4.0f), glm::vec3{1,0,0});
+    a.S = glm::vec3(2.0f, 2.0f, 2.0f);
 
     const TrsTransformf b = a;
     TrsTransformf c = a;

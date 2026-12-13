@@ -26,7 +26,7 @@ TrTransformf GetWsTransform(const SceneNode& camera)
     return TrTransformf//
     {
         .R = rotation,
-        .T = Vec3f{ world[3].x, world[3].y, world[3].z },
+        .T = glm::vec3{ world[3].x, world[3].y, world[3].z },
     };
 }
 }
@@ -41,7 +41,7 @@ PhysicsNode::PhysicsNode(const SceneNode& sceneNode, const RigidBodyIdentifier r
 }
 
 void
-PhysicsNode::ApplyImpulse(const Vec3f& impulse)
+PhysicsNode::ApplyImpulse(const glm::vec3& impulse)
 {
     const b3Vec3 impulseVec //
         {
@@ -53,7 +53,7 @@ PhysicsNode::ApplyImpulse(const Vec3f& impulse)
 }
 
 void
-PhysicsNode::AddForce(const Vec3f& force)
+PhysicsNode::AddForce(const glm::vec3& force)
 {
     const b3Vec3 forceVec //
         {
@@ -64,7 +64,7 @@ PhysicsNode::AddForce(const Vec3f& force)
     b3Body_ApplyForceToCenter(m_RigidBodyId.GetBodyId(), forceVec, true);
 }
 
-Vec3f
+glm::vec3
 PhysicsNode::GetPosition() const
 {
     return m_SceneNode->GetTransform().T;
@@ -76,15 +76,15 @@ PhysicsNode::GetRotation() const
     return m_SceneNode->GetTransform().R;
 }
 
-Vec3f
+glm::vec3
 PhysicsNode::GetLinearVelocity() const
 {
     const b3Vec3 vel = b3Body_GetLinearVelocity(m_RigidBodyId.GetBodyId());
-    return Vec3f{ vel.x, vel.y, vel.z };
+    return glm::vec3{ vel.x, vel.y, vel.z };
 }
 
 void
-PhysicsNode::SetLinearVelocity(const Vec3f& velocity)
+PhysicsNode::SetLinearVelocity(const glm::vec3& velocity)
 {
     const b3Vec3 velVec //
         {
@@ -95,15 +95,15 @@ PhysicsNode::SetLinearVelocity(const Vec3f& velocity)
     b3Body_SetLinearVelocity(m_RigidBodyId.GetBodyId(), velVec);
 }
 
-Vec3f
+glm::vec3
 PhysicsNode::GetAngularVelocity() const
 {
     const b3Vec3 angVel = b3Body_GetAngularVelocity(m_RigidBodyId.GetBodyId());
-    return Vec3f{ angVel.x, angVel.y, angVel.z };
+    return glm::vec3{ angVel.x, angVel.y, angVel.z };
 }
 
 void
-PhysicsNode::SetAngularVelocity(const Vec3f& angularVelocity)
+PhysicsNode::SetAngularVelocity(const glm::vec3& angularVelocity)
 {
     const b3Vec3 angVelVec //
         {
@@ -162,10 +162,10 @@ DirectionalLightNode::GetWsTransform() const
     return ::GetWsTransform(GetSceneNode());
 }
 
-Vec3f
+glm::vec3
 DirectionalLightNode::GetDirection() const
 {
-    return GetWsTransform().R * Vec3f::ZAXIS();
+    return GetWsTransform().R * glm::vec3{0,0,1};
 }
 
 /// CameraNode

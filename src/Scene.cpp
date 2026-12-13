@@ -44,7 +44,7 @@ AttachShapeToBody(const b3BodyId bodyId, const Mass& mass, const ColliderResourc
         case ColliderShapeType::Sphere:
         {
             const ColliderResource::Sphere& sphereRsrc = colliderRsrc.GetSphere();
-            const Vec3f center = sphereRsrc.Center;
+            const glm::vec3 center = sphereRsrc.Center;
             const b3Sphere sphere //
                 {
                     .center = b3Pos{ .x = center.x, .y = center.y, .z = center.z },
@@ -61,7 +61,7 @@ AttachShapeToBody(const b3BodyId bodyId, const Mass& mass, const ColliderResourc
         case ColliderShapeType::Box:
         {
             const ColliderResource::Box& boxRsrc = colliderRsrc.GetBox();
-            const Vec3f halfExtents = boxRsrc.HalfExtents;
+            const glm::vec3 halfExtents = boxRsrc.HalfExtents;
             const b3BoxHull dynamicBox = b3MakeBoxHull(halfExtents.x, halfExtents.y, halfExtents.z);
             const float volume = 8.0f * halfExtents.x * halfExtents.y * halfExtents.z;
             shapeDef.density = mass.Value() / volume;
@@ -73,7 +73,7 @@ AttachShapeToBody(const b3BodyId bodyId, const Mass& mass, const ColliderResourc
         {
             const ColliderResource::Capsule& capsuleRsrc = colliderRsrc.GetCapsule();
             const float halfHeight = capsuleRsrc.HalfHeight;
-            const Vec3f& center = capsuleRsrc.Center;
+            const glm::vec3& center = capsuleRsrc.Center;
             const b3Capsule capsule //
                 {
                     .center1 //
@@ -127,7 +127,7 @@ CreateRigidBody(const RigidBodyResource& rigidBodyRsrc,
             return Result<>::Error;
     }
 
-    const Vec3f& pos = localTransform.T;
+    const glm::vec3& pos = localTransform.T;
     const Vec4f rot = localTransform.R.ToVector();
     bodyDef.position = b3Pos{ .x = pos.x, .y = pos.y, .z = pos.z };
     bodyDef.rotation = b3Quat //
@@ -530,7 +530,7 @@ Scene::Create(const ResourceBundle& resourceBundle)
         SceneNode& newNode =
             sceneNodes->emplace_back(DirectionalLightNode::kDefaultDirectionalLightName,
                 TrTransformf{});
-        const UnitQuatf defaultRotation = UnitQuatf::FromZDirection(Vec3f{ 1.0f, -1.0f, 1.0f });
+        const UnitQuatf defaultRotation = UnitQuatf::FromZDirection(glm::vec3{ 1.0f, -1.0f, 1.0f });
         newNode.SetRotation(defaultRotation);
 
         const RgbColorf defaultColor{ 1.0f, 1.0f, 1.0f };
@@ -650,7 +650,7 @@ Scene::Update(const float timeStep)
         const TrTransformf localTransform //
             {
                 .R = UnitQuatf{ rot.v.x, rot.v.y, rot.v.z, rot.s },
-                .T = Vec3f{ pos.x, pos.y, pos.z },
+                .T = glm::vec3{ pos.x, pos.y, pos.z },
             };
 
         SceneNode* sceneNode = GetMutableNode(*physicsNode.m_SceneNode);

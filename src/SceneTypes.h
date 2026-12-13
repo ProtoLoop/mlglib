@@ -76,20 +76,20 @@ struct ModelRef final
 
 struct BoxDef final
 {
-    Vec3f Center{ 0 };
-    Vec3f HalfExtents{ 0 };
+    glm::vec3 Center{ 0 };
+    glm::vec3 HalfExtents{ 0 };
 };
 
 struct CapsuleDef final
 {
-    Vec3f Center{ 0 };
+    glm::vec3 Center{ 0 };
     float Radius{ 0 };
     float HalfHeight{ 0 };
 };
 
 struct SphereDef final
 {
-    Vec3f Center{ 0 };
+    glm::vec3 Center{ 0 };
     float Radius{ 0 };
 };
 
@@ -352,10 +352,10 @@ public:
     const TrsTransformf& GetTransform() const { return m_LocalTransform; }
 
     /// Sets the translation of the node within its local transform.
-    void SetTranslation(const Vec3f& translation) { m_LocalTransform.T = translation; }
+    void SetTranslation(const glm::vec3& translation) { m_LocalTransform.T = translation; }
 
     /// Returns the translation of the node within its local transform.
-    const Vec3f& GetTranslation() const { return m_LocalTransform.T; }
+    const glm::vec3& GetTranslation() const { return m_LocalTransform.T; }
 
     /// Sets the rotation of the node within its local transform.
     void SetRotation(const UnitQuatf& rotation) { m_LocalTransform.R = rotation; }
@@ -400,23 +400,23 @@ public:
 
     std::string_view GetName() const { return m_SceneNode->GetName(); }
 
-    void ApplyImpulse(const Vec3f& impulse);
+    void ApplyImpulse(const glm::vec3& impulse);
 
-    void AddForce(const Vec3f& force);
+    void AddForce(const glm::vec3& force);
 
-    Vec3f GetPosition() const;
+    glm::vec3 GetPosition() const;
 
     UnitQuatf GetRotation() const;
 
-    Vec3f GetLinearVelocity() const;
+    glm::vec3 GetLinearVelocity() const;
 
-    void SetLinearVelocity(const Vec3f& velocity);
-
-    // Radians per second
-    Vec3f GetAngularVelocity() const;
+    void SetLinearVelocity(const glm::vec3& velocity);
 
     // Radians per second
-    void SetAngularVelocity(const Vec3f& angularVelocity);
+    glm::vec3 GetAngularVelocity() const;
+
+    // Radians per second
+    void SetAngularVelocity(const glm::vec3& angularVelocity);
 
     float GetInverseMass() const;
 
@@ -499,10 +499,10 @@ public:
     TrTransformf GetWsTransform() const;
 
     /// Sets the translation of the light within its local transform.
-    void SetTranslation(const Vec3f& translation) { m_SceneNode->SetTranslation(translation); }
+    void SetTranslation(const glm::vec3& translation) { m_SceneNode->SetTranslation(translation); }
 
     /// Returns the translation of the light within its local transform.
-    const Vec3f& GetTranslation() const { return m_SceneNode->GetTranslation(); }
+    const glm::vec3& GetTranslation() const { return m_SceneNode->GetTranslation(); }
 
     /// Sets the rotation of the light within its local transform.
     void SetRotation(const UnitQuatf& rotation) { m_SceneNode->SetRotation(rotation); }
@@ -547,10 +547,10 @@ public:
     TrTransformf GetWsTransform() const;
 
     /// Sets the translation of the light within its local transform.
-    void SetTranslation(const Vec3f& translation) { m_SceneNode->SetTranslation(translation); }
+    void SetTranslation(const glm::vec3& translation) { m_SceneNode->SetTranslation(translation); }
 
     /// Returns the translation of the light within its local transform.
-    const Vec3f& GetTranslation() const { return m_SceneNode->GetTranslation(); }
+    const glm::vec3& GetTranslation() const { return m_SceneNode->GetTranslation(); }
 
     /// Sets the rotation of the light within its local transform.
     void SetRotation(const UnitQuatf& rotation) { m_SceneNode->SetRotation(rotation); }
@@ -560,7 +560,7 @@ public:
 
     /// Returns the direction of the light in world space.
     /// The direction is the forward direction of the (+Z axis) in world space.
-     Vec3f GetDirection() const;
+     glm::vec3 GetDirection() const;
 
     /// Returns the color of the light.
     const RgbColorf& GetColor() const { return m_Color; }
@@ -599,10 +599,10 @@ public:
     TrTransformf GetWsTransform() const;
 
     /// Sets the translation of the camera within its local transform.
-    void SetTranslation(const Vec3f& translation) { m_SceneNode->SetTranslation(translation); }
+    void SetTranslation(const glm::vec3& translation) { m_SceneNode->SetTranslation(translation); }
 
     /// Returns the translation of the camera within its local transform.
-    const Vec3f& GetTranslation() const { return m_SceneNode->GetTranslation(); }
+    const glm::vec3& GetTranslation() const { return m_SceneNode->GetTranslation(); }
 
     /// Sets the rotation of the camera within its local transform.
     void SetRotation(const UnitQuatf& rotation) { m_SceneNode->SetRotation(rotation); }

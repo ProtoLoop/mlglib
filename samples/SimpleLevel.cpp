@@ -117,7 +117,7 @@ CreateScene()
                 },
                 {
                     .Name{ "DirectionalLight" },
-                    .Transform{ .R = UnitQuatf::FromZDirection(Vec3f(-1, -1, 1)) },
+                    .Transform{ .R = UnitQuatf::FromZDirection(glm::vec3(-1, -1, 1)) },
                     .Light =
                         DirectionalLightDef //
                     {
@@ -128,7 +128,7 @@ CreateScene()
                     .Name{ "Camera" },
                     .Transform //
                     {
-                        .R = UnitQuatf::FromZDirection(Vec3f(0, -0.5f, 1)),
+                        .R = UnitQuatf::FromZDirection(glm::vec3(0, -0.5f, 1)),
                         .T = { 0, 3, -4 },
                     },
                     .Camera =

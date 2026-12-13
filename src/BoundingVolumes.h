@@ -10,11 +10,11 @@ class BoundingBox
 public:
     BoundingBox() = delete;
 
-    BoundingBox(const Vec3f& p0, const Vec3f& p1) noexcept;
+    BoundingBox(const glm::vec3& p0, const glm::vec3& p1) noexcept;
 
-    const Vec3f& GetCenter() const { return m_Center; }
+    const glm::vec3& GetCenter() const { return m_Center; }
 
-    const Vec3f& GetHalfExtents() const { return m_HalfExtents; }
+    const glm::vec3& GetHalfExtents() const { return m_HalfExtents; }
 
     // Merge two bounding boxes into a new bounding box that encompasses both.
     friend BoundingBox operator+(const BoundingBox& a, const BoundingBox& b) noexcept;
@@ -30,7 +30,7 @@ public:
     {
         const Vec4f center4 = transform * Vec4f(a.m_Center, 1.0f);
         BoundingBox result = a;
-        result.m_Center = Vec3f(center4.x, center4.y, center4.z);
+        result.m_Center = glm::vec3(center4.x, center4.y, center4.z);
         return result;
     }
 
@@ -40,11 +40,11 @@ public:
     static BoundingBox FromVertices(std::span<const Vertex> vertices,
         std::span<const VertexIndex> indices);
 
-    static BoundingBox FromVertices(std::span<const Vec3f> vertices);
+    static BoundingBox FromVertices(std::span<const glm::vec3> vertices);
 
 private:
-    Vec3f m_Center;
-    Vec3f m_HalfExtents;
+    glm::vec3 m_Center;
+    glm::vec3 m_HalfExtents;
 };
 
 class BoundingSphere
@@ -52,7 +52,7 @@ class BoundingSphere
 public:
     BoundingSphere() = delete;
 
-    BoundingSphere(const Vec3f& center, const float radius) noexcept
+    BoundingSphere(const glm::vec3& center, const float radius) noexcept
         : m_Center(center),
           m_Radius(radius)
     {
@@ -61,11 +61,11 @@ public:
 
     explicit BoundingSphere(const BoundingBox& bbox)
         : m_Center(bbox.GetCenter()),
-          m_Radius(bbox.GetHalfExtents().Length())
+          m_Radius(glm::length(bbox.GetHalfExtents()))
     {
     }
 
-    const Vec3f& GetCenter() const { return m_Center; }
+    const glm::vec3& GetCenter() const { return m_Center; }
 
     float GetRadius() const { return m_Radius; }
 
@@ -73,8 +73,8 @@ public:
     {
         const float minSeparation = m_Radius + other.m_Radius;
         const float minSeparationSq = minSeparation * minSeparation;
-        const Vec3f dPos = other.m_Center - m_Center;
-        const float dPosSq = dPos.Dot(dPos);
+        const glm::vec3 dPos = other.m_Center - m_Center;
+        const float dPosSq = glm::dot(dPos, dPos);
         return dPosSq < minSeparationSq;
     }
 
@@ -93,7 +93,7 @@ public:
     {
         const Vec4f center4 = transform * Vec4f(a.m_Center, 1.0f);
         BoundingSphere result = a;
-        result.m_Center = Vec3f(center4.x, center4.y, center4.z);
+        result.m_Center = glm::vec3(center4.x, center4.y, center4.z);
         return result;
     }
 
@@ -104,6 +104,6 @@ public:
     }
 
 private:
-    Vec3f m_Center;
+    glm::vec3 m_Center;
     float m_Radius;
 };

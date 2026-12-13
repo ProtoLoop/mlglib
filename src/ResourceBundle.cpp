@@ -1072,7 +1072,7 @@ CollectSceneNodes(const std::span<const FlatNodeDef> flatNodeDefs,
                 }
                 else
                 {
-                    sceneNode.LocalScale = Vec3f{ 1, 1, 1 };
+                    sceneNode.LocalScale = glm::vec3{ 1, 1, 1 };
                 }
 
                 // At this point it's been confirmed that flatNodeDefs does not

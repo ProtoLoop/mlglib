@@ -18,9 +18,9 @@ static_assert(std::is_floating_point_v<Vec4f::ValueType>, "Vec4f must use a floa
 static_assert(sizeof(Vec4f) == kSizeofVec4,
     "Vec4f must be 16 bytes to ensure proper alignment in uniform/storage buffers");
 
-static_assert(std::is_floating_point_v<Vec3f::ValueType>, "Vec3f must use a floating-point type");
-static_assert(sizeof(Vec3f) == kSizeofVec3,
-    "Vec3f must be 12 bytes to ensure proper alignment in uniform/storage buffers");
+static_assert(std::is_floating_point_v<glm::vec3::value_type>, "glm::vec3 must use a floating-point type");
+static_assert(sizeof(glm::vec3) == kSizeofVec3,
+    "glm::vec3 must be 12 bytes to ensure proper alignment in uniform/storage buffers");
 
 static_assert(std::is_floating_point_v<glm::vec2::value_type>, "vec2 must use a floating-point type");
 static_assert(sizeof(glm::vec2) == kSizeofVec2,
@@ -78,7 +78,7 @@ struct ViewProj
 
 struct alignas(kVec4Alignment) PointLight
 {
-    Vec3f Location{ 0, 0, 0 };
+    glm::vec3 Location{ 0, 0, 0 };
     // Align to 16 bytes due to Vec3.
     float pad0{ 0 };
 
@@ -111,7 +111,7 @@ struct PointLightBufferHeader
 
 struct alignas(kVec4Alignment) DirectionalLight
 {
-    Vec3f Direction{ 0, -1, 0 };
+    glm::vec3 Direction{ 0, -1, 0 };
     // Align to 16 bytes due to Vec3.
     float pad0{ 0 };
 

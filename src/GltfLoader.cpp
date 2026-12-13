@@ -1,3 +1,4 @@
+#include <glm/geometric.hpp>
 #define _CRT_SECURE_NO_WARNINGS // NOLINT(bugprone-reserved-identifier)
 #define NOMINMAX
 
@@ -373,9 +374,9 @@ GenerateNormals(std::span<Vertex> vertices, std::span<const VertexIndex> indices
         Vertex& v1 = vertices[indices[i + 1]];
         Vertex& v2 = vertices[indices[i + 2]];
 
-        const Vec3f normal0 = (v2.pos - v0.pos).Cross(v1.pos - v0.pos).Normalize();
-        const Vec3f normal1 = (v0.pos - v1.pos).Cross(v2.pos - v1.pos).Normalize();
-        const Vec3f normal2 = (v1.pos - v2.pos).Cross(v0.pos - v2.pos).Normalize();
+        const glm::vec3 normal0 = glm::normalize(glm::cross((v2.pos - v0.pos), (v1.pos - v0.pos)));
+        const glm::vec3 normal1 = glm::normalize(glm::cross((v0.pos - v1.pos), (v2.pos - v1.pos)));
+        const glm::vec3 normal2 = glm::normalize(glm::cross((v1.pos - v2.pos), (v0.pos - v2.pos)));
 
         v0.normal += normal0;
         v1.normal += normal1;
@@ -384,7 +385,7 @@ GenerateNormals(std::span<Vertex> vertices, std::span<const VertexIndex> indices
 
     for(auto& v : vertices)
     {
-        v.normal = v.normal.Normalize();
+        v.normal = glm::normalize(v.normal);
     }
 
     return Result<>::Ok;
@@ -484,7 +485,7 @@ ConvertRHtoLH(Mat44f& M)
 }
 
 bool
-IsUnitScale(Vec3f s, float tolerance)
+IsUnitScale(glm::vec3 s, float tolerance)
 {
     return std::abs(s.x - 1.0f) <= tolerance
         && std::abs(s.y - 1.0f) <= tolerance
@@ -511,9 +512,9 @@ CollectNode(
     }
     else
     {
-        nodeTransform.T = Vec3f(srcNode.translation);
+        nodeTransform.T = glm::vec3(srcNode.translation[0], srcNode.translation[1], srcNode.translation[2]);
         nodeTransform.R = UnitQuatf(srcNode.rotation);
-        nodeTransform.S = Vec3f(srcNode.scale);
+        nodeTransform.S = glm::vec3(srcNode.scale[0], srcNode.scale[1], srcNode.scale[2]);
 
         // X axis flip - convert from right handed to left handed.
         nodeTransform.T.x = -nodeTransform.T.x;

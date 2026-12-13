@@ -72,8 +72,8 @@ TEST(GridHash, PotentialCollisionCountAndIteratorsAreStable)
 {
 	GridHash hash{3};
 
-	hash.Add(Vec3f{0.1f}, Vec3f{0.9f}, kDefaultRadius, 5);
-	hash.Add(Vec3f{0.2f}, Vec3f{0.8f}, kDefaultRadius, 2);
+	hash.Add(glm::vec3{0.1f}, glm::vec3{0.9f}, kDefaultRadius, 5);
+	hash.Add(glm::vec3{0.2f}, glm::vec3{0.8f}, kDefaultRadius, 2);
 
 	EXPECT_EQ(hash.PotentialCollisionCount(), 1u);
 	EXPECT_EQ(hash.PotentialCollisionCount(), 1u);
@@ -86,9 +86,9 @@ TEST(GridHash, NegativeCoordinatesAreQuantizedUsingFloor)
 {
 	GridHash hash{3};
 
-	hash.Add(Vec3f{-0.1f}, Vec3f{-0.1f}, kTinyRadius, 0);
-	hash.Add(Vec3f{-2.9f}, Vec3f{-2.9f}, kTinyRadius, 1);
-	hash.Add(Vec3f{0.1f}, Vec3f{0.1f}, kTinyRadius, 2);
+	hash.Add(glm::vec3{-0.1f}, glm::vec3{-0.1f}, kTinyRadius, 0);
+	hash.Add(glm::vec3{-2.9f}, glm::vec3{-2.9f}, kTinyRadius, 1);
+	hash.Add(glm::vec3{0.1f}, glm::vec3{0.1f}, kTinyRadius, 2);
 
 	const std::vector<BodyPair> pairs(hash.begin(), hash.end());
 
@@ -100,11 +100,11 @@ TEST(GridHash, SphereRadiusExpandsOccupiedCells)
 {
 	GridHash hash{3};
 
-	hash.Add(Vec3f{0.0f}, Vec3f{0.0f}, kTinyRadius, 0);
-	hash.Add(Vec3f{3.1f, 0.0f, 0.0f}, Vec3f{3.1f, 0.0f, 0.0f}, kTinyRadius, 1);
+	hash.Add(glm::vec3{0.0f}, glm::vec3{0.0f}, kTinyRadius, 0);
+	hash.Add(glm::vec3{3.1f, 0.0f, 0.0f}, glm::vec3{3.1f, 0.0f, 0.0f}, kTinyRadius, 1);
 
 	// Radius makes this body cross the x=3 cell boundary and share the same cell as body 1.
-	hash.Add(Vec3f{2.9f, 0.0f, 0.0f}, Vec3f{2.9f, 0.0f, 0.0f}, kBoundaryCrossingRadius, 2);
+	hash.Add(glm::vec3{2.9f, 0.0f, 0.0f}, glm::vec3{2.9f, 0.0f, 0.0f}, kBoundaryCrossingRadius, 2);
 
 	std::vector<BodyPair> pairs(hash.begin(), hash.end());
 	std::ranges::sort(pairs);
@@ -121,8 +121,8 @@ TEST(GridHash, SingleBodyProducesNoPairs)
 	GridHash hash{3};
 
 	hash.Add(
-		Vec3f{ 0.8f, 0.8f, 0.8f },
-		Vec3f{ 0.2f, 0.2f, 0.2f },
+		glm::vec3{ 0.8f, 0.8f, 0.8f },
+		glm::vec3{ 0.2f, 0.2f, 0.2f },
 		kDefaultRadius,
 		3);
 
@@ -135,14 +135,14 @@ TEST(GridHash, TwoBodiesInSameCellProduceOneOrderedPair)
 	GridHash hash{3};
 
 	hash.Add(
-		Vec3f{ 0.9f, 0.9f, 0.9f },
-		Vec3f{ 0.1f, 0.1f, 0.1f },
+		glm::vec3{ 0.9f, 0.9f, 0.9f },
+		glm::vec3{ 0.1f, 0.1f, 0.1f },
 		kDefaultRadius,
 		7);
 
 	hash.Add(
-		Vec3f{ 1.8f, 1.8f, 1.8f },
-		Vec3f{ 1.0f, 1.0f, 1.0f },
+		glm::vec3{ 1.8f, 1.8f, 1.8f },
+		glm::vec3{ 1.0f, 1.0f, 1.0f },
 		kDefaultRadius,
 		3);
 
@@ -157,14 +157,14 @@ TEST(GridHash, SharedAcrossManyCellsStillProducesUniquePair)
 	GridHash hash{3};
 
 	hash.Add(
-		Vec3f{ 0.1f, 0.1f, 0.1f },
-		Vec3f{ 9.9f, 9.9f, 0.2f },
+		glm::vec3{ 0.1f, 0.1f, 0.1f },
+		glm::vec3{ 9.9f, 9.9f, 0.2f },
 		kDefaultRadius,
 		0);
 
 	hash.Add(
-		Vec3f{ 0.2f, 0.2f, 0.1f },
-		Vec3f{ 9.8f, 9.8f, 0.2f },
+		glm::vec3{ 0.2f, 0.2f, 0.1f },
+		glm::vec3{ 9.8f, 9.8f, 0.2f },
 		kDefaultRadius,
 		1);
 
@@ -179,18 +179,18 @@ TEST(GridHash, ThreeBodiesInOneCellGenerateAllUniquePairs)
 	GridHash hash{3};
 
 	hash.Add(
-		Vec3f{ 0.1f, 0.1f, 0.1f },
-		Vec3f{ 0.9f, 0.9f, 0.9f },
+		glm::vec3{ 0.1f, 0.1f, 0.1f },
+		glm::vec3{ 0.9f, 0.9f, 0.9f },
 		kDefaultRadius,
 		0);
 	hash.Add(
-		Vec3f{ 0.7f, 0.7f, 0.7f },
-		Vec3f{ 0.3f, 0.3f, 0.3f },
+		glm::vec3{ 0.7f, 0.7f, 0.7f },
+		glm::vec3{ 0.3f, 0.3f, 0.3f },
 		kDefaultRadius,
 		1);
 	hash.Add(
-		Vec3f{ 0.4f, 0.4f, 0.4f },
-		Vec3f{ 0.6f, 0.6f, 0.6f },
+		glm::vec3{ 0.4f, 0.4f, 0.4f },
+		glm::vec3{ 0.6f, 0.6f, 0.6f },
 		kDefaultRadius,
 		2);
 
@@ -207,13 +207,13 @@ TEST(GridHash, ClearRemovesExistingCellsAndPairs)
 	GridHash hash{3};
 
 	hash.Add(
-		Vec3f{ 0.1f, 0.1f, 0.1f },
-		Vec3f{ 0.9f, 0.9f, 0.9f },
+		glm::vec3{ 0.1f, 0.1f, 0.1f },
+		glm::vec3{ 0.9f, 0.9f, 0.9f },
 		kDefaultRadius,
 		0);
 	hash.Add(
-		Vec3f{ 0.2f, 0.2f, 0.2f },
-		Vec3f{ 0.8f, 0.8f, 0.8f },
+		glm::vec3{ 0.2f, 0.2f, 0.2f },
+		glm::vec3{ 0.8f, 0.8f, 0.8f },
 		kDefaultRadius,
 		1);
 
@@ -226,13 +226,13 @@ TEST(GridHash, ClearRemovesExistingCellsAndPairs)
 	EXPECT_TRUE(afterClear.empty());
 
 	hash.Add(
-		Vec3f{ 0.1f, 0.1f, 0.1f },
-		Vec3f{ 0.2f, 0.2f, 0.2f },
+		glm::vec3{ 0.1f, 0.1f, 0.1f },
+		glm::vec3{ 0.2f, 0.2f, 0.2f },
 		kDefaultRadius,
 		0);
 	hash.Add(
-		Vec3f{ 20.2f, 20.2f, 20.2f },
-		Vec3f{ 20.1f, 20.1f, 20.1f },
+		glm::vec3{ 20.2f, 20.2f, 20.2f },
+		glm::vec3{ 20.1f, 20.1f, 20.1f },
 		kDefaultRadius,
 		1);
 
@@ -246,8 +246,8 @@ TEST(GridHash, ClearAllowsTheSamePairToBeGeneratedAgain)
 
 	const auto addPair = [&hash]()
 	{
-		hash.Add(Vec3f{0.1f}, Vec3f{0.9f}, kDefaultRadius, 0);
-		hash.Add(Vec3f{0.2f}, Vec3f{0.8f}, kDefaultRadius, 1);
+		hash.Add(glm::vec3{0.1f}, glm::vec3{0.9f}, kDefaultRadius, 0);
+		hash.Add(glm::vec3{0.2f}, glm::vec3{0.8f}, kDefaultRadius, 1);
 	};
 
 	addPair();
@@ -267,7 +267,7 @@ TEST(GridHash, GrowsUniquePairStorage)
 
 	for(uint32_t bodyIndex = 0; bodyIndex < kBodyCount; ++bodyIndex)
 	{
-		hash.Add(Vec3f{0.1f}, Vec3f{0.9f}, kDefaultRadius, bodyIndex);
+		hash.Add(glm::vec3{0.1f}, glm::vec3{0.9f}, kDefaultRadius, bodyIndex);
 	}
 
 	const size_t expectedCount =
@@ -294,8 +294,8 @@ TEST(GridHash, GrowsUniquePairStorage)
 TEST(GridHash, MoveConstructionAndAssignmentPreservePairs)
 {
 	GridHash source{3};
-	source.Add(Vec3f{0.1f}, Vec3f{0.9f}, kDefaultRadius, 4);
-	source.Add(Vec3f{0.2f}, Vec3f{0.8f}, kDefaultRadius, 9);
+	source.Add(glm::vec3{0.1f}, glm::vec3{0.9f}, kDefaultRadius, 4);
+	source.Add(glm::vec3{0.2f}, glm::vec3{0.8f}, kDefaultRadius, 9);
 
 	GridHash moveConstructed{std::move(source)};
 	ASSERT_EQ(moveConstructed.PotentialCollisionCount(), 1u);
@@ -316,8 +316,8 @@ TEST(GridHash, GridHash4AndGridHash5ContainSameBodyPairSet)
 
 	struct BodyInput
 	{
-		Vec3f Min;
-		Vec3f Max;
+		glm::vec3 Min;
+		glm::vec3 Max;
 		float Radius;
 		uint32_t BodyIndex;
 	};
@@ -350,8 +350,8 @@ TEST(GridHash, ChaosRandomizedBodies_AllExpectedPairsExist)
 {
 	struct RandomBody
 	{
-		Vec3f Min;
-		Vec3f Max;
+		glm::vec3 Min;
+		glm::vec3 Max;
 		float Radius;
 		std::array<int64_t, 3> MinQ;
 		std::array<int64_t, 3> MaxQ;
@@ -382,22 +382,22 @@ TEST(GridHash, ChaosRandomizedBodies_AllExpectedPairsExist)
 
         for(uint32_t i = 0; i < kBodyCount; ++i)
         {
-            const Vec3f center //
+            const glm::vec3 center //
                 {
                     centerDistXZ(rng),
                     centerDistY(rng),
                     centerDistXZ(rng),
                 };
 
-            const Vec3f halfExtent //
+            const glm::vec3 halfExtent //
                 {
                     halfExtentDist(rng),
                     halfExtentDist(rng),
                     halfExtentDist(rng),
                 };
 
-            const Vec3f bbMin = center - halfExtent;
-            const Vec3f bbMax = center + halfExtent;
+            const glm::vec3 bbMin = center - halfExtent;
+            const glm::vec3 bbMax = center + halfExtent;
             const float radius = radiusDist(rng);
 
             const RandomBody body //

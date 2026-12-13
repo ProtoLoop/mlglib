@@ -58,7 +58,7 @@ public:
     const Vec4f& GetNear() const { return m_Planes[kNear]; }
     const Vec4f& GetFar() const { return m_Planes[kFar]; }
 
-    const std::array<Vec3f, kNumCorners>& GetCorners() const { return m_Corners; }
+    const std::array<glm::vec3, kNumCorners>& GetCorners() const { return m_Corners; }
 
 private:
     constexpr static size_t kLeft = 0;
@@ -88,7 +88,7 @@ private:
         const Vec4f& near,
         const Vec4f& far,
         const Mat44f& matrix,
-        const std::array<Vec3f, kNumCorners>& corners)
+        const std::array<glm::vec3, kNumCorners>& corners)
         : m_Planes{ left, right, top, bottom, near, far },
           m_Matrix(matrix),
           m_Corners(corners)
@@ -98,5 +98,5 @@ private:
     Vec4f m_Planes[kNumPlanes]{};
 
     Mat44f m_Matrix{ 1 };
-    std::array<Vec3f, kNumCorners> m_Corners{};
+    std::array<glm::vec3, kNumCorners> m_Corners{};
 };

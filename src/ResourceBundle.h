@@ -512,16 +512,16 @@ MLG_ASSERT_SIZE(ModelInstanceResource, 8)
 
 #define SPHERE_RESOURCE_FIELDS(X)                                                                  \
     X(float, Radius)                                                                               \
-    X(Vec3f, Center)
+    X(glm::vec3, Center)
 
 #define BOX_RESOURCE_FIELDS(X)                                                                     \
-    X(Vec3f, HalfExtents)                                                                          \
-    X(Vec3f, Center)
+    X(glm::vec3, HalfExtents)                                                                          \
+    X(glm::vec3, Center)
 
 #define CAPSULE_RESOURCE_FIELDS(X)                                                                 \
     X(float, Radius)                                                                               \
     X(float, HalfHeight)                                                                           \
-    X(Vec3f, Center)
+    X(glm::vec3, Center)
 
 #define COLLIDER_RESOURCE_FIELDS(X)                                                                \
     X(CollisionType, CollisionType)                                                                \
@@ -716,9 +716,9 @@ MLG_ASSERT_SIZE(DirectionalLightResource, 16)
     X(ResourceBundle::IndexType, ParentIndex, ResourceBundle::kInvalidIndex)                       \
     X(ResourceBundle::IndexType, FirstChildIndex, ResourceBundle::kInvalidIndex)                   \
     X(ResourceBundle::IndexType, ChildCount, 0)                                                    \
-    X(Vec3f, LocalPos, Vec3f{ 0.0f, 0.0f, 0.0f })                                                  \
+    X(glm::vec3, LocalPos, glm::vec3{ 0.0f, 0.0f, 0.0f })                                                  \
     X(Vec4f, LocalRot, Vec4f{ 0.0f, 0.0f, 0.0f, 1.0f })                                            \
-    X(Vec3f, LocalScale, Vec3f{ 1.0f, 1.0f, 1.0f })
+    X(glm::vec3, LocalScale, glm::vec3{ 1.0f, 1.0f, 1.0f })
 
 struct SceneNodeResource final
 {

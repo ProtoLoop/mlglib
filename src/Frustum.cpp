@@ -1,6 +1,7 @@
 #include "Frustum.h"
 
 #include "BoundingVolumes.h"
+#include <glm/geometric.hpp>
 
 namespace
 {
@@ -16,7 +17,7 @@ ScreenToNdc(const glm::vec2& screenPos, const uint32_t screenWidth, const uint32
 Vec4f
 NormalizePlane(const Vec4f& plane)
 {
-    return plane / plane.xyz().Length();
+    return plane / glm::length(plane.xyz());
 }
 } // namespace
 
@@ -97,15 +98,15 @@ Frustum::Frustum(const Projection::Perspective& settings)
 
     m_Corners = //
         {
-            Vec3f{ -nearW, nearH, settings.NearClip },
-            Vec3f{ nearW, nearH, settings.NearClip },
-            Vec3f{ nearW, -nearH, settings.NearClip },
-            Vec3f{ -nearW, -nearH, settings.NearClip },
+            glm::vec3{ -nearW, nearH, settings.NearClip },
+            glm::vec3{ nearW, nearH, settings.NearClip },
+            glm::vec3{ nearW, -nearH, settings.NearClip },
+            glm::vec3{ -nearW, -nearH, settings.NearClip },
 
-            Vec3f{ -farW, farH, settings.FarClip },
-            Vec3f{ farW, farH, settings.FarClip },
-            Vec3f{ farW, -farH, settings.FarClip },
-            Vec3f{ -farW, -farH, settings.FarClip },
+            glm::vec3{ -farW, farH, settings.FarClip },
+            glm::vec3{ farW, farH, settings.FarClip },
+            glm::vec3{ farW, -farH, settings.FarClip },
+            glm::vec3{ -farW, -farH, settings.FarClip },
         };
 }
 
@@ -125,15 +126,15 @@ Frustum::Frustum(const Projection::Orthographic& settings)
 
     m_Corners = //
         {
-            Vec3f{ -halfWidth, halfHeight, settings.NearClip },
-            Vec3f{ halfWidth, halfHeight, settings.NearClip },
-            Vec3f{ halfWidth, -halfHeight, settings.NearClip },
-            Vec3f{ -halfWidth, -halfHeight, settings.NearClip },
+            glm::vec3{ -halfWidth, halfHeight, settings.NearClip },
+            glm::vec3{ halfWidth, halfHeight, settings.NearClip },
+            glm::vec3{ halfWidth, -halfHeight, settings.NearClip },
+            glm::vec3{ -halfWidth, -halfHeight, settings.NearClip },
 
-            Vec3f{ -halfWidth, halfHeight, settings.FarClip },
-            Vec3f{ halfWidth, halfHeight, settings.FarClip },
-            Vec3f{ halfWidth, -halfHeight, settings.FarClip },
-            Vec3f{ -halfWidth, -halfHeight, settings.FarClip },
+            glm::vec3{ -halfWidth, halfHeight, settings.FarClip },
+            glm::vec3{ halfWidth, halfHeight, settings.FarClip },
+            glm::vec3{ halfWidth, -halfHeight, settings.FarClip },
+            glm::vec3{ -halfWidth, -halfHeight, settings.FarClip },
         };
 }
 
@@ -171,16 +172,16 @@ Frustum::Frustum(const Projection::Perspective& settings,
     const float tanHalfFov = std::tan(settings.Fov.GetValue() * 0.5f);
     const float aspect = settings.AspectRatio;
     const float xScale = aspect * tanHalfFov;
-    const Vec3f ray00 = Vec3f(ndc00.x * xScale, ndc00.y * tanHalfFov, 1);
-    const Vec3f ray11 = Vec3f(ndc11.x * xScale, ndc11.y * tanHalfFov, 1);
-    const Vec3f ray01 = Vec3f(ndc01.x * xScale, ndc01.y * tanHalfFov, 1);
-    const Vec3f ray10 = Vec3f(ndc10.x * xScale, ndc10.y * tanHalfFov, 1);
+    const glm::vec3 ray00 = glm::vec3(ndc00.x * xScale, ndc00.y * tanHalfFov, 1);
+    const glm::vec3 ray11 = glm::vec3(ndc11.x * xScale, ndc11.y * tanHalfFov, 1);
+    const glm::vec3 ray01 = glm::vec3(ndc01.x * xScale, ndc01.y * tanHalfFov, 1);
+    const glm::vec3 ray10 = glm::vec3(ndc10.x * xScale, ndc10.y * tanHalfFov, 1);
 
     // Frustum plane normals in local space.
-    const Vec3f leftNormal = ray00.Cross(ray01).Normalize();
-    const Vec3f rightNormal = ray11.Cross(ray10).Normalize();
-    const Vec3f topNormal = ray10.Cross(ray00).Normalize();
-    const Vec3f bottomNormal = ray01.Cross(ray11).Normalize();
+    const glm::vec3 leftNormal = glm::cross(ray00, ray01);
+    const glm::vec3 rightNormal = glm::cross(ray11, ray10);
+    const glm::vec3 topNormal = glm::cross(ray10, ray00);
+    const glm::vec3 bottomNormal = glm::cross(ray01, ray11);
 
     // Frustum planes in local space.
     m_Planes[kLeft] = Vec4f(leftNormal, 0);
@@ -215,7 +216,7 @@ Frustum::Transform(const Mat44f& transform) const
 {
     const Mat44f invTranspose = transform.InverseAffine().Transpose();
 
-    const std::array<Vec3f, kNumCorners> transformedCorners = //
+    const std::array<glm::vec3, kNumCorners> transformedCorners = //
         {
             (transform * Vec4f(m_Corners[0], 1)).xyz(),
             (transform * Vec4f(m_Corners[1], 1)).xyz(),

@@ -2,8 +2,8 @@
 
 namespace
 {
-Vec3f
-ComputeMin(const Vec3f& p0, const Vec3f& p1)
+glm::vec3
+ComputeMin(const glm::vec3& p0, const glm::vec3& p1)
 {
     return //
         {
@@ -13,8 +13,8 @@ ComputeMin(const Vec3f& p0, const Vec3f& p1)
         };
 }
 
-Vec3f
-ComputeMax(const Vec3f& p0, const Vec3f& p1)
+glm::vec3
+ComputeMax(const glm::vec3& p0, const glm::vec3& p1)
 {
     return //
         {
@@ -24,24 +24,24 @@ ComputeMax(const Vec3f& p0, const Vec3f& p1)
         };
 }
 
-Vec3f
-ComputeCenter(const Vec3f& p0, const Vec3f& p1)
+glm::vec3
+ComputeCenter(const glm::vec3& p0, const glm::vec3& p1)
 {
-    const Vec3f min = ComputeMin(p0, p1);
-    const Vec3f max = ComputeMax(p0, p1);
+    const glm::vec3 min = ComputeMin(p0, p1);
+    const glm::vec3 max = ComputeMax(p0, p1);
     return min + (max - min) * 0.5f;
 }
 
-Vec3f
-ComputeHalfExtents(const Vec3f& p0, const Vec3f& p1)
+glm::vec3
+ComputeHalfExtents(const glm::vec3& p0, const glm::vec3& p1)
 {
-    const Vec3f min = ComputeMin(p0, p1);
-    const Vec3f max = ComputeMax(p0, p1);
+    const glm::vec3 min = ComputeMin(p0, p1);
+    const glm::vec3 max = ComputeMax(p0, p1);
     return (max - min) * 0.5f;
 }
 } // namespace
 
-BoundingBox::BoundingBox(const Vec3f& p0, const Vec3f& p1) noexcept
+BoundingBox::BoundingBox(const glm::vec3& p0, const glm::vec3& p1) noexcept
     : m_Center(ComputeCenter(p0, p1)),
       m_HalfExtents(ComputeHalfExtents(p0, p1))
 {
@@ -50,13 +50,13 @@ BoundingBox::BoundingBox(const Vec3f& p0, const Vec3f& p1) noexcept
 BoundingBox
 operator+(const BoundingBox& a, const BoundingBox& b) noexcept // NOLINT(misc-use-internal-linkage)
 {
-    const Vec3f minA = a.GetCenter() - a.GetHalfExtents();
-    const Vec3f maxA = a.GetCenter() + a.GetHalfExtents();
-    const Vec3f minB = b.GetCenter() - b.GetHalfExtents();
-    const Vec3f maxB = b.GetCenter() + b.GetHalfExtents();
+    const glm::vec3 minA = a.GetCenter() - a.GetHalfExtents();
+    const glm::vec3 maxA = a.GetCenter() + a.GetHalfExtents();
+    const glm::vec3 minB = b.GetCenter() - b.GetHalfExtents();
+    const glm::vec3 maxB = b.GetCenter() + b.GetHalfExtents();
 
-    const Vec3f min = ComputeMin(minA, minB);
-    const Vec3f max = ComputeMax(maxA, maxB);
+    const glm::vec3 min = ComputeMin(minA, minB);
+    const glm::vec3 max = ComputeMax(maxA, maxB);
 
     return BoundingBox(min, max);
 }
@@ -71,8 +71,8 @@ BoundingBox::FromVertices(std::span<const Vertex> vertices, std::span<const Vert
 
     MLG_ABORTIF(firstIndex >= vertices.size(), "First index out of bounds");
 
-    Vec3f min = vertices[firstIndex].pos;
-    Vec3f max = vertices[firstIndex].pos;
+    glm::vec3 min = vertices[firstIndex].pos;
+    glm::vec3 max = vertices[firstIndex].pos;
 
     if(indices.size() > 1)
     {
@@ -80,7 +80,7 @@ BoundingBox::FromVertices(std::span<const Vertex> vertices, std::span<const Vert
         {
             MLG_ABORTIF(index >= vertices.size(), "Index out of bounds");
 
-            const Vec3f& pos = vertices[index].pos;
+            const glm::vec3& pos = vertices[index].pos;
             min.x = std::min(min.x, pos.x);
             min.y = std::min(min.y, pos.y);
             min.z = std::min(min.z, pos.z);
@@ -95,18 +95,18 @@ BoundingBox::FromVertices(std::span<const Vertex> vertices, std::span<const Vert
 }
 
 BoundingBox
-BoundingBox::FromVertices(std::span<const Vec3f> vertices)
+BoundingBox::FromVertices(std::span<const glm::vec3> vertices)
 {
     MLG_ABORTIF(vertices.empty(), "Cannot compute bounding box from empty vertex list");
 
-    Vec3f min = vertices[0];
-    Vec3f max = vertices[0];
+    glm::vec3 min = vertices[0];
+    glm::vec3 max = vertices[0];
 
     if(vertices.size() > 1)
     {
         for(size_t i = 1; i < vertices.size(); ++i)
         {
-            const Vec3f& pos = vertices[i];
+            const glm::vec3& pos = vertices[i];
             min.x = std::min(min.x, pos.x);
             min.y = std::min(min.y, pos.y);
             min.z = std::min(min.z, pos.z);
@@ -125,8 +125,8 @@ BoundingBox::FromVertices(std::span<const Vec3f> vertices)
 BoundingSphere
 operator+(const BoundingSphere& a, const BoundingSphere& b) noexcept
 {
-    const Vec3f centerOffset = b.GetCenter() - a.GetCenter();
-    const float distance = centerOffset.Length();
+    const glm::vec3 centerOffset = b.GetCenter() - a.GetCenter();
+    const float distance = glm::length(centerOffset);
 
     if(a.GetRadius() >= distance + b.GetRadius())
     {
@@ -142,7 +142,7 @@ operator+(const BoundingSphere& a, const BoundingSphere& b) noexcept
 
     // Spheres partially overlap or are disjoint.
     const float newRadius = (distance + a.GetRadius() + b.GetRadius()) * 0.5f;
-    const Vec3f newCenter =
+    const glm::vec3 newCenter =
         a.GetCenter() + (centerOffset * ((newRadius - a.GetRadius()) / distance));
     return BoundingSphere(newCenter, newRadius);
 }

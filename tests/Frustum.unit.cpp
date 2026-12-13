@@ -16,7 +16,7 @@ constexpr float EPS = 1e-5f;
 using ContainsResult = Frustum::ContainsResult;
 
 float
-SignedDistanceToPlane(const Vec4f& plane, const Vec3f& point)
+SignedDistanceToPlane(const Vec4f& plane, const glm::vec3& point)
 {
     return plane.Dot(Vec4f(point, 1.0f));
 }
@@ -57,9 +57,9 @@ TrTransformf
 MakeTranslatedRotatedCameraTransform()
 {
     TrTransformf xform;
-    xform.T = Vec3f(4.7f, -2.3f, 8.1f);
-    xform.R = UnitQuatf(Radiansf::FromDegrees(31.0f), Vec3f::YAXIS())
-        * UnitQuatf(Radiansf::FromDegrees(-17.0f), Vec3f::XAXIS());
+    xform.T = glm::vec3(4.7f, -2.3f, 8.1f);
+    xform.R = UnitQuatf(Radiansf::FromDegrees(31.0f), glm::vec3{0,1,0})
+        * UnitQuatf(Radiansf::FromDegrees(-17.0f), glm::vec3{1,0,0});
     return xform;
 }
 
@@ -71,7 +71,7 @@ ScreenToNdcForTest(const glm::vec2& screenPos, const uint32_t screenWidth, const
     return glm::vec2((2.0f * x) - 1.0f, 1.0f - (2.0f * y));
 }
 
-Vec3f
+glm::vec3
 WorldFromScreenPoint(const Frustum& localFrustum,
     const TrTransformf& cameraXform,
     const glm::vec2& screenPos,
@@ -120,10 +120,10 @@ TEST(Frustum, DefaultConstruction_UsesDefaultPerspective)
     ASSERT_TRUE(result);
     EXPECT_EQ(frustum.GetMatrix(), result->GetMatrix());
     EXPECT_EQ(GetPlanes(frustum), GetPlanes(*result));
-    EXPECT_EQ(frustum.Contains(BoundingSphere(Vec3f(0, 0, 5), 0.1f)), ContainsResult::Inside);
+    EXPECT_EQ(frustum.Contains(BoundingSphere(glm::vec3(0, 0, 5), 0.1f)), ContainsResult::Inside);
     for(const auto& plane : GetPlanes(frustum))
     {
-        EXPECT_NEAR(plane.xyz().Length(), 1, EPS);
+        EXPECT_NEAR(glm::length(plane.xyz()), 1, EPS);
     }
 }
 
@@ -135,35 +135,35 @@ TEST(Frustum, Perspective_Create_PlanesMatchKnownGeometry)
     {
         const char* Name;
         Vec4f Plane;
-        Vec3f PointOnPlane;
-        Vec3f InwardNormal;
+        glm::vec3 PointOnPlane;
+        glm::vec3 InwardNormal;
     };
     const Face faces[] //
         {
             { .Name = "left",
                 .Plane = result->GetLeft(),
-                .PointOnPlane = Vec3f(-8, 0, 4),
-                .InwardNormal = Vec3f(1, 0, 2).Normalize() },
+                .PointOnPlane = glm::vec3(-8, 0, 4),
+                .InwardNormal = glm::normalize(glm::vec3(1, 0, 2))},
             { .Name = "right",
                 .Plane = result->GetRight(),
-                .PointOnPlane = Vec3f(8, 0, 4),
-                .InwardNormal = Vec3f(-1, 0, 2).Normalize() },
+                .PointOnPlane = glm::vec3(8, 0, 4),
+                .InwardNormal = glm::normalize(glm::vec3(-1, 0, 2))},
             { .Name = "top",
                 .Plane = result->GetTop(),
-                .PointOnPlane = Vec3f(0, 4, 4),
-                .InwardNormal = Vec3f(0, -1, 1).Normalize() },
+                .PointOnPlane = glm::vec3(0, 4, 4),
+                .InwardNormal = glm::normalize(glm::vec3(0, -1, 1))},
             { .Name = "bottom",
                 .Plane = result->GetBottom(),
-                .PointOnPlane = Vec3f(0, -4, 4),
-                .InwardNormal = Vec3f(0, 1, 1).Normalize() },
+                .PointOnPlane = glm::vec3(0, -4, 4),
+                .InwardNormal = glm::normalize(glm::vec3(0, 1, 1))},
             { .Name = "near",
                 .Plane = result->GetNear(),
-                .PointOnPlane = Vec3f(0, 0, 1),
-                .InwardNormal = Vec3f(0, 0, 1) },
+                .PointOnPlane = glm::vec3(0, 0, 1),
+                .InwardNormal = glm::vec3(0, 0, 1) },
             { .Name = "far",
                 .Plane = result->GetFar(),
-                .PointOnPlane = Vec3f(0, 0, 8),
-                .InwardNormal = Vec3f(0, 0, -1) },
+                .PointOnPlane = glm::vec3(0, 0, 8),
+                .InwardNormal = glm::vec3(0, 0, -1) },
         };
     for(const auto& face : faces)
     {
@@ -172,8 +172,8 @@ TEST(Frustum, Perspective_Create_PlanesMatchKnownGeometry)
         EXPECT_NEAR(face.Plane.x, face.InwardNormal.x, EPS);
         EXPECT_NEAR(face.Plane.y, face.InwardNormal.y, EPS);
         EXPECT_NEAR(face.Plane.z, face.InwardNormal.z, EPS);
-        EXPECT_NEAR(face.Plane.xyz().Length(), 1, EPS);
-        EXPECT_GT(SignedDistanceToPlane(face.Plane, Vec3f(0, 0, 4)), 0);
+        EXPECT_NEAR(glm::length(face.Plane.xyz()), 1, EPS);
+        EXPECT_GT(SignedDistanceToPlane(face.Plane, glm::vec3(0, 0, 4)), 0);
     }
 }
 
@@ -184,25 +184,25 @@ TEST(Frustum, Perspective_Contains_ClassifiesSphereDistancesAcrossEveryFace)
     struct Face
     {
         const char* Name;
-        Vec3f PointOnPlane;
-        Vec3f InwardNormal;
+        glm::vec3 PointOnPlane;
+        glm::vec3 InwardNormal;
     };
     const Face faces[] //
         {
             { .Name = "left",
-                .PointOnPlane = Vec3f(-8, 0, 4),
-                .InwardNormal = Vec3f(1, 0, 2).Normalize() },
+                .PointOnPlane = glm::vec3(-8, 0, 4),
+                .InwardNormal = glm::normalize(glm::vec3(1, 0, 2)) },
             { .Name = "right",
-                .PointOnPlane = Vec3f(8, 0, 4),
-                .InwardNormal = Vec3f(-1, 0, 2).Normalize() },
+                .PointOnPlane = glm::vec3(8, 0, 4),
+                .InwardNormal = glm::normalize(glm::vec3(-1, 0, 2)) },
             { .Name = "top",
-                .PointOnPlane = Vec3f(0, 4, 4),
-                .InwardNormal = Vec3f(0, -1, 1).Normalize() },
+                .PointOnPlane = glm::vec3(0, 4, 4),
+                .InwardNormal = glm::normalize(glm::vec3(0, -1, 1)) },
             { .Name = "bottom",
-                .PointOnPlane = Vec3f(0, -4, 4),
-                .InwardNormal = Vec3f(0, 1, 1).Normalize() },
-            { .Name = "near", .PointOnPlane = Vec3f(0, 0, 1), .InwardNormal = Vec3f(0, 0, 1) },
-            { .Name = "far", .PointOnPlane = Vec3f(0, 0, 8), .InwardNormal = Vec3f(0, 0, -1) },
+                .PointOnPlane = glm::vec3(0, -4, 4),
+                .InwardNormal = glm::normalize(glm::vec3(0, 1, 1)) },
+            { .Name = "near", .PointOnPlane = glm::vec3(0, 0, 1), .InwardNormal = glm::vec3(0, 0, 1) },
+            { .Name = "far", .PointOnPlane = glm::vec3(0, 0, 8), .InwardNormal = glm::vec3(0, 0, -1) },
         };
     struct Case
     {
@@ -231,7 +231,7 @@ TEST(Frustum, Perspective_Contains_ClassifiesSphereDistancesAcrossEveryFace)
         for(const auto& testCase : cases)
         {
             SCOPED_TRACE(testCase.Name);
-            const Vec3f center = face.PointOnPlane + face.InwardNormal * testCase.Distance;
+            const glm::vec3 center = face.PointOnPlane + face.InwardNormal * testCase.Distance;
             EXPECT_EQ(result->Contains(BoundingSphere(center, 0.5f)), testCase.Expected);
             EXPECT_EQ(world.Contains(BoundingSphere(transform * center, 0.5f)), testCase.Expected);
         }
@@ -286,7 +286,7 @@ TEST(Frustum, Perspective_Contains_ClassifiesNearAndFarBoundaryDistances)
     for(const Case& testCase : cases)
     {
         SCOPED_TRACE(testCase.Name);
-        EXPECT_EQ(frustum.Contains(BoundingSphere(Vec3f(0.0f, 0.0f, testCase.Depth), 0.125f)),
+        EXPECT_EQ(frustum.Contains(BoundingSphere(glm::vec3(0.0f, 0.0f, testCase.Depth), 0.125f)),
             testCase.Expected);
     }
 }
@@ -310,54 +310,54 @@ TEST(Frustum, Perspective_Projection_MapsKnownPointsToNdc)
     struct Case
     {
         const char* Name;
-        Vec3f Point;
-        Vec3f Ndc;
+        glm::vec3 Point;
+        glm::vec3 Ndc;
         float W;
     };
     const Case cases[] //
         {
-            { .Name = "near center", .Point = Vec3f(0, 0, 1), .Ndc = Vec3f(0, 0, 0), .W = 1 },
+            { .Name = "near center", .Point = glm::vec3(0, 0, 1), .Ndc = glm::vec3(0, 0, 0), .W = 1 },
             { .Name = "near bottom left",
-                .Point = Vec3f(-2, -1, 1),
-                .Ndc = Vec3f(-1, -1, 0),
+                .Point = glm::vec3(-2, -1, 1),
+                .Ndc = glm::vec3(-1, -1, 0),
                 .W = 1 },
             { .Name = "near bottom right",
-                .Point = Vec3f(2, -1, 1),
-                .Ndc = Vec3f(1, -1, 0),
+                .Point = glm::vec3(2, -1, 1),
+                .Ndc = glm::vec3(1, -1, 0),
                 .W = 1 },
-            { .Name = "near top left", .Point = Vec3f(-2, 1, 1), .Ndc = Vec3f(-1, 1, 0), .W = 1 },
-            { .Name = "near top right", .Point = Vec3f(2, 1, 1), .Ndc = Vec3f(1, 1, 0), .W = 1 },
+            { .Name = "near top left", .Point = glm::vec3(-2, 1, 1), .Ndc = glm::vec3(-1, 1, 0), .W = 1 },
+            { .Name = "near top right", .Point = glm::vec3(2, 1, 1), .Ndc = glm::vec3(1, 1, 0), .W = 1 },
             { .Name = "middle center",
-                .Point = Vec3f(0, 0, 4),
-                .Ndc = Vec3f(0, 0, 6.0f / 7.0f),
+                .Point = glm::vec3(0, 0, 4),
+                .Ndc = glm::vec3(0, 0, 6.0f / 7.0f),
                 .W = 4 },
             { .Name = "middle bottom left",
-                .Point = Vec3f(-8, -4, 4),
-                .Ndc = Vec3f(-1, -1, 6.0f / 7.0f),
+                .Point = glm::vec3(-8, -4, 4),
+                .Ndc = glm::vec3(-1, -1, 6.0f / 7.0f),
                 .W = 4 },
             { .Name = "middle bottom right",
-                .Point = Vec3f(8, -4, 4),
-                .Ndc = Vec3f(1, -1, 6.0f / 7.0f),
+                .Point = glm::vec3(8, -4, 4),
+                .Ndc = glm::vec3(1, -1, 6.0f / 7.0f),
                 .W = 4 },
             { .Name = "middle top left",
-                .Point = Vec3f(-8, 4, 4),
-                .Ndc = Vec3f(-1, 1, 6.0f / 7.0f),
+                .Point = glm::vec3(-8, 4, 4),
+                .Ndc = glm::vec3(-1, 1, 6.0f / 7.0f),
                 .W = 4 },
             { .Name = "middle top right",
-                .Point = Vec3f(8, 4, 4),
-                .Ndc = Vec3f(1, 1, 6.0f / 7.0f),
+                .Point = glm::vec3(8, 4, 4),
+                .Ndc = glm::vec3(1, 1, 6.0f / 7.0f),
                 .W = 4 },
-            { .Name = "far center", .Point = Vec3f(0, 0, 8), .Ndc = Vec3f(0, 0, 1), .W = 8 },
+            { .Name = "far center", .Point = glm::vec3(0, 0, 8), .Ndc = glm::vec3(0, 0, 1), .W = 8 },
             { .Name = "far bottom left",
-                .Point = Vec3f(-16, -8, 8),
-                .Ndc = Vec3f(-1, -1, 1),
+                .Point = glm::vec3(-16, -8, 8),
+                .Ndc = glm::vec3(-1, -1, 1),
                 .W = 8 },
             { .Name = "far bottom right",
-                .Point = Vec3f(16, -8, 8),
-                .Ndc = Vec3f(1, -1, 1),
+                .Point = glm::vec3(16, -8, 8),
+                .Ndc = glm::vec3(1, -1, 1),
                 .W = 8 },
-            { .Name = "far top left", .Point = Vec3f(-16, 8, 8), .Ndc = Vec3f(-1, 1, 1), .W = 8 },
-            { .Name = "far top right", .Point = Vec3f(16, 8, 8), .Ndc = Vec3f(1, 1, 1), .W = 8 },
+            { .Name = "far top left", .Point = glm::vec3(-16, 8, 8), .Ndc = glm::vec3(-1, 1, 1), .W = 8 },
+            { .Name = "far top right", .Point = glm::vec3(16, 8, 8), .Ndc = glm::vec3(1, 1, 1), .W = 8 },
         };
     for(const auto& testCase : cases)
     {
@@ -365,7 +365,7 @@ TEST(Frustum, Perspective_Projection_MapsKnownPointsToNdc)
         const Vec4f clip = result->GetMatrix() * Vec4f(testCase.Point, 1);
         ASSERT_GT(clip.w, 0);
         EXPECT_NEAR(clip.w, testCase.W, EPS);
-        const Vec3f ndc = clip.xyz() / clip.w;
+        const glm::vec3 ndc = clip.xyz() / clip.w;
         EXPECT_NEAR(ndc.x, testCase.Ndc.x, EPS);
         EXPECT_NEAR(ndc.y, testCase.Ndc.y, EPS);
         EXPECT_NEAR(ndc.z, testCase.Ndc.z, EPS);
@@ -388,12 +388,12 @@ TEST(Frustum, Perspective_Projection_AspectChangesOnlyHorizontalBounds)
     struct Case
     {
         const char* Name;
-        Vec3f Center;
+        glm::vec3 Center;
     };
     const Case cases[] //
         {
-            { .Name = "left", .Center = Vec3f(-6, 0, 4) },
-            { .Name = "right", .Center = Vec3f(6, 0, 4) },
+            { .Name = "left", .Center = glm::vec3(-6, 0, 4) },
+            { .Name = "right", .Center = glm::vec3(6, 0, 4) },
         };
     for(const auto& testCase : cases)
     {
@@ -490,24 +490,24 @@ TEST(Frustum, Perspective_Transform_PreservesContainmentAndAgreesAcrossOverloads
         SCOPED_TRACE(plane.Name);
         EXPECT_NEAR((plane.Local - plane.Identity).Length(), 0, EPS);
         EXPECT_NEAR((plane.World - plane.MatrixWorld).Length(), 0, EPS);
-        EXPECT_NEAR(plane.World.xyz().Length(), 1, EPS);
+        EXPECT_NEAR(glm::length(plane.World.xyz()), 1, EPS);
     }
     struct Case
     {
         const char* Name;
-        Vec3f Center;
+        glm::vec3 Center;
         ContainsResult Expected;
     };
     const Case cases[] //
         {
-            { .Name = "inside", .Center = Vec3f(0, 0, 4), .Expected = ContainsResult::Inside },
-            { .Name = "outside", .Center = Vec3f(0, 0, 10), .Expected = ContainsResult::Outside },
-            { .Name = "left", .Center = Vec3f(-8, 0, 4), .Expected = ContainsResult::Intersects },
-            { .Name = "right", .Center = Vec3f(8, 0, 4), .Expected = ContainsResult::Intersects },
-            { .Name = "top", .Center = Vec3f(0, 4, 4), .Expected = ContainsResult::Intersects },
-            { .Name = "bottom", .Center = Vec3f(0, -4, 4), .Expected = ContainsResult::Intersects },
-            { .Name = "near", .Center = Vec3f(0, 0, 1), .Expected = ContainsResult::Intersects },
-            { .Name = "far", .Center = Vec3f(0, 0, 8), .Expected = ContainsResult::Intersects },
+            { .Name = "inside", .Center = glm::vec3(0, 0, 4), .Expected = ContainsResult::Inside },
+            { .Name = "outside", .Center = glm::vec3(0, 0, 10), .Expected = ContainsResult::Outside },
+            { .Name = "left", .Center = glm::vec3(-8, 0, 4), .Expected = ContainsResult::Intersects },
+            { .Name = "right", .Center = glm::vec3(8, 0, 4), .Expected = ContainsResult::Intersects },
+            { .Name = "top", .Center = glm::vec3(0, 4, 4), .Expected = ContainsResult::Intersects },
+            { .Name = "bottom", .Center = glm::vec3(0, -4, 4), .Expected = ContainsResult::Intersects },
+            { .Name = "near", .Center = glm::vec3(0, 0, 1), .Expected = ContainsResult::Intersects },
+            { .Name = "far", .Center = glm::vec3(0, 0, 8), .Expected = ContainsResult::Intersects },
         };
     for(const auto& testCase : cases)
     {
@@ -526,7 +526,7 @@ TEST(Frustum, Perspective_Transform_NonuniformScaleKeepsPlanesNormalized)
     const auto result = Frustum::Create(MakePerspectiveGeometrySettings());
     ASSERT_TRUE(result);
     TrsTransformf transform;
-    transform.S = Vec3f(2, 3, 4);
+    transform.S = glm::vec3(2, 3, 4);
     const auto scaled = result->Transform(transform.ToMatrix());
     struct PlaneCase
     {
@@ -545,31 +545,31 @@ TEST(Frustum, Perspective_Transform_NonuniformScaleKeepsPlanesNormalized)
     for(const auto& plane : planes)
     {
         SCOPED_TRACE(plane.Name);
-        EXPECT_NEAR(plane.Plane.xyz().Length(), 1, EPS);
+        EXPECT_NEAR(glm::length(plane.Plane.xyz()), 1, EPS);
     }
     struct Case
     {
         const char* Name;
-        Vec3f Center;
+        glm::vec3 Center;
         ContainsResult Expected;
     };
     const Case cases[] //
         {
-            { .Name = "inside", .Center = Vec3f(0, 0, 16), .Expected = ContainsResult::Inside },
-            { .Name = "outside", .Center = Vec3f(0, 0, 40), .Expected = ContainsResult::Outside },
-            { .Name = "left", .Center = Vec3f(-16, 0, 16), .Expected = ContainsResult::Intersects },
-            { .Name = "right", .Center = Vec3f(16, 0, 16), .Expected = ContainsResult::Intersects },
-            { .Name = "top", .Center = Vec3f(0, 12, 16), .Expected = ContainsResult::Intersects },
+            { .Name = "inside", .Center = glm::vec3(0, 0, 16), .Expected = ContainsResult::Inside },
+            { .Name = "outside", .Center = glm::vec3(0, 0, 40), .Expected = ContainsResult::Outside },
+            { .Name = "left", .Center = glm::vec3(-16, 0, 16), .Expected = ContainsResult::Intersects },
+            { .Name = "right", .Center = glm::vec3(16, 0, 16), .Expected = ContainsResult::Intersects },
+            { .Name = "top", .Center = glm::vec3(0, 12, 16), .Expected = ContainsResult::Intersects },
             { .Name = "bottom",
-                .Center = Vec3f(0, -12, 16),
+                .Center = glm::vec3(0, -12, 16),
                 .Expected = ContainsResult::Intersects },
-            { .Name = "near", .Center = Vec3f(0, 0, 4), .Expected = ContainsResult::Intersects },
-            { .Name = "far", .Center = Vec3f(0, 0, 32), .Expected = ContainsResult::Intersects },
+            { .Name = "near", .Center = glm::vec3(0, 0, 4), .Expected = ContainsResult::Intersects },
+            { .Name = "far", .Center = glm::vec3(0, 0, 32), .Expected = ContainsResult::Intersects },
             { .Name = "near external overlap",
-                .Center = Vec3f(0, 0, 3.75f),
+                .Center = glm::vec3(0, 0, 3.75f),
                 .Expected = ContainsResult::Intersects },
             { .Name = "far external overlap",
-                .Center = Vec3f(0, 0, 32.25f),
+                .Center = glm::vec3(0, 0, 32.25f),
                 .Expected = ContainsResult::Intersects },
         };
     for(const auto& testCase : cases)
@@ -587,35 +587,35 @@ TEST(Frustum, Orthographic_Create_PlanesMatchKnownGeometry)
     {
         const char* Name;
         Vec4f Plane;
-        Vec3f PointOnPlane;
-        Vec3f InwardNormal;
+        glm::vec3 PointOnPlane;
+        glm::vec3 InwardNormal;
     };
     const Face faces[] //
         {
             { .Name = "left",
                 .Plane = result->GetLeft(),
-                .PointOnPlane = Vec3f(-6, 0, 5),
-                .InwardNormal = Vec3f(1, 0, 0) },
+                .PointOnPlane = glm::vec3(-6, 0, 5),
+                .InwardNormal = glm::vec3(1, 0, 0) },
             { .Name = "right",
                 .Plane = result->GetRight(),
-                .PointOnPlane = Vec3f(6, 0, 5),
-                .InwardNormal = Vec3f(-1, 0, 0) },
+                .PointOnPlane = glm::vec3(6, 0, 5),
+                .InwardNormal = glm::vec3(-1, 0, 0) },
             { .Name = "top",
                 .Plane = result->GetTop(),
-                .PointOnPlane = Vec3f(0, 3, 5),
-                .InwardNormal = Vec3f(0, -1, 0) },
+                .PointOnPlane = glm::vec3(0, 3, 5),
+                .InwardNormal = glm::vec3(0, -1, 0) },
             { .Name = "bottom",
                 .Plane = result->GetBottom(),
-                .PointOnPlane = Vec3f(0, -3, 5),
-                .InwardNormal = Vec3f(0, 1, 0) },
+                .PointOnPlane = glm::vec3(0, -3, 5),
+                .InwardNormal = glm::vec3(0, 1, 0) },
             { .Name = "near",
                 .Plane = result->GetNear(),
-                .PointOnPlane = Vec3f(0, 0, 1),
-                .InwardNormal = Vec3f(0, 0, 1) },
+                .PointOnPlane = glm::vec3(0, 0, 1),
+                .InwardNormal = glm::vec3(0, 0, 1) },
             { .Name = "far",
                 .Plane = result->GetFar(),
-                .PointOnPlane = Vec3f(0, 0, 9),
-                .InwardNormal = Vec3f(0, 0, -1) },
+                .PointOnPlane = glm::vec3(0, 0, 9),
+                .InwardNormal = glm::vec3(0, 0, -1) },
         };
     for(const auto& face : faces)
     {
@@ -624,8 +624,8 @@ TEST(Frustum, Orthographic_Create_PlanesMatchKnownGeometry)
         EXPECT_NEAR(face.Plane.x, face.InwardNormal.x, EPS);
         EXPECT_NEAR(face.Plane.y, face.InwardNormal.y, EPS);
         EXPECT_NEAR(face.Plane.z, face.InwardNormal.z, EPS);
-        EXPECT_NEAR(face.Plane.xyz().Length(), 1, EPS);
-        EXPECT_GT(SignedDistanceToPlane(face.Plane, Vec3f(0, 0, 4)), 0);
+        EXPECT_NEAR(glm::length(face.Plane.xyz()), 1, EPS);
+        EXPECT_GT(SignedDistanceToPlane(face.Plane, glm::vec3(0, 0, 4)), 0);
     }
 }
 
@@ -636,17 +636,17 @@ TEST(Frustum, Orthographic_Contains_ClassifiesSphereDistancesAcrossEveryFace)
     struct Face
     {
         const char* Name;
-        Vec3f PointOnPlane;
-        Vec3f InwardNormal;
+        glm::vec3 PointOnPlane;
+        glm::vec3 InwardNormal;
     };
     const Face faces[] //
         {
-            { .Name = "left", .PointOnPlane = Vec3f(-6, 0, 5), .InwardNormal = Vec3f(1, 0, 0) },
-            { .Name = "right", .PointOnPlane = Vec3f(6, 0, 5), .InwardNormal = Vec3f(-1, 0, 0) },
-            { .Name = "top", .PointOnPlane = Vec3f(0, 3, 5), .InwardNormal = Vec3f(0, -1, 0) },
-            { .Name = "bottom", .PointOnPlane = Vec3f(0, -3, 5), .InwardNormal = Vec3f(0, 1, 0) },
-            { .Name = "near", .PointOnPlane = Vec3f(0, 0, 1), .InwardNormal = Vec3f(0, 0, 1) },
-            { .Name = "far", .PointOnPlane = Vec3f(0, 0, 9), .InwardNormal = Vec3f(0, 0, -1) },
+            { .Name = "left", .PointOnPlane = glm::vec3(-6, 0, 5), .InwardNormal = glm::vec3(1, 0, 0) },
+            { .Name = "right", .PointOnPlane = glm::vec3(6, 0, 5), .InwardNormal = glm::vec3(-1, 0, 0) },
+            { .Name = "top", .PointOnPlane = glm::vec3(0, 3, 5), .InwardNormal = glm::vec3(0, -1, 0) },
+            { .Name = "bottom", .PointOnPlane = glm::vec3(0, -3, 5), .InwardNormal = glm::vec3(0, 1, 0) },
+            { .Name = "near", .PointOnPlane = glm::vec3(0, 0, 1), .InwardNormal = glm::vec3(0, 0, 1) },
+            { .Name = "far", .PointOnPlane = glm::vec3(0, 0, 9), .InwardNormal = glm::vec3(0, 0, -1) },
         };
     struct Case
     {
@@ -676,7 +676,7 @@ TEST(Frustum, Orthographic_Contains_ClassifiesSphereDistancesAcrossEveryFace)
         for(const auto& testCase : cases)
         {
             SCOPED_TRACE(testCase.Name);
-            const Vec3f center = face.PointOnPlane + face.InwardNormal * testCase.Distance;
+            const glm::vec3 center = face.PointOnPlane + face.InwardNormal * testCase.Distance;
             EXPECT_EQ(result->Contains(BoundingSphere(center, 0.5f)), testCase.Expected);
             // Rotation introduces rounding, so test exact tangency only in local space.
             if(std::abs(testCase.Distance) != 0.5f)
@@ -707,51 +707,51 @@ TEST(Frustum, Orthographic_Projection_MapsKnownPointsToNdc)
     struct Case
     {
         const char* Name;
-        Vec3f Point;
-        Vec3f Ndc;
+        glm::vec3 Point;
+        glm::vec3 Ndc;
         float W;
     };
     const Case cases[] //
         {
-            { .Name = "near center", .Point = Vec3f(0, 0, 1), .Ndc = Vec3f(0, 0, 0), .W = 1 },
+            { .Name = "near center", .Point = glm::vec3(0, 0, 1), .Ndc = glm::vec3(0, 0, 0), .W = 1 },
             { .Name = "near bottom left",
-                .Point = Vec3f(-6, -3, 1),
-                .Ndc = Vec3f(-1, -1, 0),
+                .Point = glm::vec3(-6, -3, 1),
+                .Ndc = glm::vec3(-1, -1, 0),
                 .W = 1 },
             { .Name = "near bottom right",
-                .Point = Vec3f(6, -3, 1),
-                .Ndc = Vec3f(1, -1, 0),
+                .Point = glm::vec3(6, -3, 1),
+                .Ndc = glm::vec3(1, -1, 0),
                 .W = 1 },
-            { .Name = "near top left", .Point = Vec3f(-6, 3, 1), .Ndc = Vec3f(-1, 1, 0), .W = 1 },
-            { .Name = "near top right", .Point = Vec3f(6, 3, 1), .Ndc = Vec3f(1, 1, 0), .W = 1 },
-            { .Name = "middle center", .Point = Vec3f(0, 0, 5), .Ndc = Vec3f(0, 0, 0.5f), .W = 1 },
+            { .Name = "near top left", .Point = glm::vec3(-6, 3, 1), .Ndc = glm::vec3(-1, 1, 0), .W = 1 },
+            { .Name = "near top right", .Point = glm::vec3(6, 3, 1), .Ndc = glm::vec3(1, 1, 0), .W = 1 },
+            { .Name = "middle center", .Point = glm::vec3(0, 0, 5), .Ndc = glm::vec3(0, 0, 0.5f), .W = 1 },
             { .Name = "middle bottom left",
-                .Point = Vec3f(-6, -3, 5),
-                .Ndc = Vec3f(-1, -1, 0.5f),
+                .Point = glm::vec3(-6, -3, 5),
+                .Ndc = glm::vec3(-1, -1, 0.5f),
                 .W = 1 },
             { .Name = "middle bottom right",
-                .Point = Vec3f(6, -3, 5),
-                .Ndc = Vec3f(1, -1, 0.5f),
+                .Point = glm::vec3(6, -3, 5),
+                .Ndc = glm::vec3(1, -1, 0.5f),
                 .W = 1 },
             { .Name = "middle top left",
-                .Point = Vec3f(-6, 3, 5),
-                .Ndc = Vec3f(-1, 1, 0.5f),
+                .Point = glm::vec3(-6, 3, 5),
+                .Ndc = glm::vec3(-1, 1, 0.5f),
                 .W = 1 },
             { .Name = "middle top right",
-                .Point = Vec3f(6, 3, 5),
-                .Ndc = Vec3f(1, 1, 0.5f),
+                .Point = glm::vec3(6, 3, 5),
+                .Ndc = glm::vec3(1, 1, 0.5f),
                 .W = 1 },
-            { .Name = "far center", .Point = Vec3f(0, 0, 9), .Ndc = Vec3f(0, 0, 1), .W = 1 },
+            { .Name = "far center", .Point = glm::vec3(0, 0, 9), .Ndc = glm::vec3(0, 0, 1), .W = 1 },
             { .Name = "far bottom left",
-                .Point = Vec3f(-6, -3, 9),
-                .Ndc = Vec3f(-1, -1, 1),
+                .Point = glm::vec3(-6, -3, 9),
+                .Ndc = glm::vec3(-1, -1, 1),
                 .W = 1 },
             { .Name = "far bottom right",
-                .Point = Vec3f(6, -3, 9),
-                .Ndc = Vec3f(1, -1, 1),
+                .Point = glm::vec3(6, -3, 9),
+                .Ndc = glm::vec3(1, -1, 1),
                 .W = 1 },
-            { .Name = "far top left", .Point = Vec3f(-6, 3, 9), .Ndc = Vec3f(-1, 1, 1), .W = 1 },
-            { .Name = "far top right", .Point = Vec3f(6, 3, 9), .Ndc = Vec3f(1, 1, 1), .W = 1 },
+            { .Name = "far top left", .Point = glm::vec3(-6, 3, 9), .Ndc = glm::vec3(-1, 1, 1), .W = 1 },
+            { .Name = "far top right", .Point = glm::vec3(6, 3, 9), .Ndc = glm::vec3(1, 1, 1), .W = 1 },
         };
     for(const auto& testCase : cases)
     {
@@ -759,7 +759,7 @@ TEST(Frustum, Orthographic_Projection_MapsKnownPointsToNdc)
         const Vec4f clip = result->GetMatrix() * Vec4f(testCase.Point, 1);
         ASSERT_GT(clip.w, 0);
         EXPECT_NEAR(clip.w, testCase.W, EPS);
-        const Vec3f ndc = clip.xyz() / clip.w;
+        const glm::vec3 ndc = clip.xyz() / clip.w;
         EXPECT_NEAR(ndc.x, testCase.Ndc.x, EPS);
         EXPECT_NEAR(ndc.y, testCase.Ndc.y, EPS);
         EXPECT_NEAR(ndc.z, testCase.Ndc.z, EPS);
@@ -782,12 +782,12 @@ TEST(Frustum, Orthographic_Projection_AspectChangesOnlyHorizontalBounds)
     struct Case
     {
         const char* Name;
-        Vec3f Center;
+        glm::vec3 Center;
     };
     const Case cases[] //
         {
-            { .Name = "left", .Center = Vec3f(-4, 0, 4) },
-            { .Name = "right", .Center = Vec3f(4, 0, 4) },
+            { .Name = "left", .Center = glm::vec3(-4, 0, 4) },
+            { .Name = "right", .Center = glm::vec3(4, 0, 4) },
         };
     for(const auto& testCase : cases)
     {
@@ -880,24 +880,24 @@ TEST(Frustum, Orthographic_Transform_PreservesContainmentAndAgreesAcrossOverload
         SCOPED_TRACE(plane.Name);
         EXPECT_NEAR((plane.Local - plane.Identity).Length(), 0, EPS);
         EXPECT_NEAR((plane.World - plane.MatrixWorld).Length(), 0, EPS);
-        EXPECT_NEAR(plane.World.xyz().Length(), 1, EPS);
+        EXPECT_NEAR(glm::length(plane.World.xyz()), 1, EPS);
     }
     struct Case
     {
         const char* Name;
-        Vec3f Center;
+        glm::vec3 Center;
         ContainsResult Expected;
     };
     const Case cases[] //
         {
-            { .Name = "inside", .Center = Vec3f(0, 0, 4), .Expected = ContainsResult::Inside },
-            { .Name = "outside", .Center = Vec3f(0, 0, 10), .Expected = ContainsResult::Outside },
-            { .Name = "left", .Center = Vec3f(-6, 0, 5), .Expected = ContainsResult::Intersects },
-            { .Name = "right", .Center = Vec3f(6, 0, 5), .Expected = ContainsResult::Intersects },
-            { .Name = "top", .Center = Vec3f(0, 3, 5), .Expected = ContainsResult::Intersects },
-            { .Name = "bottom", .Center = Vec3f(0, -3, 5), .Expected = ContainsResult::Intersects },
-            { .Name = "near", .Center = Vec3f(0, 0, 1), .Expected = ContainsResult::Intersects },
-            { .Name = "far", .Center = Vec3f(0, 0, 9), .Expected = ContainsResult::Intersects },
+            { .Name = "inside", .Center = glm::vec3(0, 0, 4), .Expected = ContainsResult::Inside },
+            { .Name = "outside", .Center = glm::vec3(0, 0, 10), .Expected = ContainsResult::Outside },
+            { .Name = "left", .Center = glm::vec3(-6, 0, 5), .Expected = ContainsResult::Intersects },
+            { .Name = "right", .Center = glm::vec3(6, 0, 5), .Expected = ContainsResult::Intersects },
+            { .Name = "top", .Center = glm::vec3(0, 3, 5), .Expected = ContainsResult::Intersects },
+            { .Name = "bottom", .Center = glm::vec3(0, -3, 5), .Expected = ContainsResult::Intersects },
+            { .Name = "near", .Center = glm::vec3(0, 0, 1), .Expected = ContainsResult::Intersects },
+            { .Name = "far", .Center = glm::vec3(0, 0, 9), .Expected = ContainsResult::Intersects },
         };
     for(const auto& testCase : cases)
     {
@@ -916,7 +916,7 @@ TEST(Frustum, Orthographic_Transform_NonuniformScaleKeepsPlanesNormalized)
     const auto result = Frustum::Create(MakeOrthographicSettings());
     ASSERT_TRUE(result);
     TrsTransformf transform;
-    transform.S = Vec3f(2, 3, 4);
+    transform.S = glm::vec3(2, 3, 4);
     const auto scaled = result->Transform(transform.ToMatrix());
     struct PlaneCase
     {
@@ -935,31 +935,31 @@ TEST(Frustum, Orthographic_Transform_NonuniformScaleKeepsPlanesNormalized)
     for(const auto& plane : planes)
     {
         SCOPED_TRACE(plane.Name);
-        EXPECT_NEAR(plane.Plane.xyz().Length(), 1, EPS);
+        EXPECT_NEAR(glm::length(plane.Plane.xyz()), 1, EPS);
     }
     struct Case
     {
         const char* Name;
-        Vec3f Center;
+        glm::vec3 Center;
         ContainsResult Expected;
     };
     const Case cases[] //
         {
-            { .Name = "inside", .Center = Vec3f(0, 0, 16), .Expected = ContainsResult::Inside },
-            { .Name = "outside", .Center = Vec3f(0, 0, 40), .Expected = ContainsResult::Outside },
-            { .Name = "left", .Center = Vec3f(-12, 0, 20), .Expected = ContainsResult::Intersects },
-            { .Name = "right", .Center = Vec3f(12, 0, 20), .Expected = ContainsResult::Intersects },
-            { .Name = "top", .Center = Vec3f(0, 9, 20), .Expected = ContainsResult::Intersects },
+            { .Name = "inside", .Center = glm::vec3(0, 0, 16), .Expected = ContainsResult::Inside },
+            { .Name = "outside", .Center = glm::vec3(0, 0, 40), .Expected = ContainsResult::Outside },
+            { .Name = "left", .Center = glm::vec3(-12, 0, 20), .Expected = ContainsResult::Intersects },
+            { .Name = "right", .Center = glm::vec3(12, 0, 20), .Expected = ContainsResult::Intersects },
+            { .Name = "top", .Center = glm::vec3(0, 9, 20), .Expected = ContainsResult::Intersects },
             { .Name = "bottom",
-                .Center = Vec3f(0, -9, 20),
+                .Center = glm::vec3(0, -9, 20),
                 .Expected = ContainsResult::Intersects },
-            { .Name = "near", .Center = Vec3f(0, 0, 4), .Expected = ContainsResult::Intersects },
-            { .Name = "far", .Center = Vec3f(0, 0, 36), .Expected = ContainsResult::Intersects },
+            { .Name = "near", .Center = glm::vec3(0, 0, 4), .Expected = ContainsResult::Intersects },
+            { .Name = "far", .Center = glm::vec3(0, 0, 36), .Expected = ContainsResult::Intersects },
             { .Name = "near external overlap",
-                .Center = Vec3f(0, 0, 3.75f),
+                .Center = glm::vec3(0, 0, 3.75f),
                 .Expected = ContainsResult::Intersects },
             { .Name = "far external overlap",
-                .Center = Vec3f(0, 0, 36.25f),
+                .Center = glm::vec3(0, 0, 36.25f),
                 .Expected = ContainsResult::Intersects },
         };
     for(const auto& testCase : cases)
@@ -982,9 +982,9 @@ TEST(Frustum, Selection_ContainsOnlySelectedScreenRegion)
     ASSERT_TRUE(selectionFrustumResult);
     const Frustum selectionFrustum = selectionFrustumResult->Transform(cameraXform);
 
-    const Vec3f selectedPoint =
+    const glm::vec3 selectedPoint =
         WorldFromScreenPoint(localFrustum, cameraXform, glm::vec2(54.5f, 38.5f), 0.43f, 137, 89);
-    const Vec3f outsideSelectionPoint =
+    const glm::vec3 outsideSelectionPoint =
         WorldFromScreenPoint(localFrustum, cameraXform, glm::vec2(14.7f, 39.3f), 0.43f, 137, 89);
 
     EXPECT_EQ(fullFrustum.Contains(BoundingSphere(selectedPoint, 0.017f)), ContainsResult::Inside);
@@ -1012,46 +1012,46 @@ TEST(Frustum, Selection_FullScreenMatchesFullFrustum)
     struct Case
     {
         const char* Name;
-        Vec3f CameraPoint;
+        glm::vec3 CameraPoint;
         float Radius;
         ContainsResult Expected;
     };
     const Case cases[] //
         {
             { .Name = "inside",
-                .CameraPoint = Vec3f(0.31f, -0.27f, 6.4f),
+                .CameraPoint = glm::vec3(0.31f, -0.27f, 6.4f),
                 .Radius = 0.43f,
                 .Expected = ContainsResult::Inside },
             { .Name = "before near",
-                .CameraPoint = Vec3f(0, 0, 0.2f),
+                .CameraPoint = glm::vec3(0, 0, 0.2f),
                 .Radius = 0.1f,
                 .Expected = ContainsResult::Outside },
             { .Name = "beyond far",
-                .CameraPoint = Vec3f(0, 0, 19.1f),
+                .CameraPoint = glm::vec3(0, 0, 19.1f),
                 .Radius = 0.31f,
                 .Expected = ContainsResult::Outside },
             { .Name = "left",
-                .CameraPoint = Vec3f(-9.7f, 0, 6.2f),
+                .CameraPoint = glm::vec3(-9.7f, 0, 6.2f),
                 .Radius = 0.37f,
                 .Expected = ContainsResult::Outside },
             { .Name = "right",
-                .CameraPoint = Vec3f(9.7f, 0, 6.2f),
+                .CameraPoint = glm::vec3(9.7f, 0, 6.2f),
                 .Radius = 0.37f,
                 .Expected = ContainsResult::Outside },
             { .Name = "bottom",
-                .CameraPoint = Vec3f(0, -7, 6.2f),
+                .CameraPoint = glm::vec3(0, -7, 6.2f),
                 .Radius = 0.37f,
                 .Expected = ContainsResult::Outside },
             { .Name = "top",
-                .CameraPoint = Vec3f(0, 7, 6.2f),
+                .CameraPoint = glm::vec3(0, 7, 6.2f),
                 .Radius = 0.37f,
                 .Expected = ContainsResult::Outside },
             { .Name = "near intersection",
-                .CameraPoint = Vec3f(0, 0, 0.71f),
+                .CameraPoint = glm::vec3(0, 0, 0.71f),
                 .Radius = 0.1f,
                 .Expected = ContainsResult::Intersects },
             { .Name = "far intersection",
-                .CameraPoint = Vec3f(0, 0, 18.1f),
+                .CameraPoint = glm::vec3(0, 0, 18.1f),
                 .Radius = 0.73f,
                 .Expected = ContainsResult::Intersects },
         };
@@ -1145,7 +1145,7 @@ TEST(Frustum, Selection_ScalingScreenAndRectanglePreservesSelection)
     for(const Case& testCase : cases)
     {
         SCOPED_TRACE(testCase.Name);
-        const Vec3f worldPoint = WorldFromScreenPoint(localFrustum,
+        const glm::vec3 worldPoint = WorldFromScreenPoint(localFrustum,
             cameraXform,
             testCase.ScreenPoint,
             testCase.NdcDepth,

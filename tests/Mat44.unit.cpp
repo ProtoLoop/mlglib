@@ -8,7 +8,6 @@
 // NOLINTBEGIN(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers)
 
 // Type aliases for convenience
-using Vec3f = Vec3<float>;
 using Vec4f = Vec4<float>;
 using Mat44f = Mat44<float>;
 using UnitQuatf = UnitQuat<float>;
@@ -81,7 +80,7 @@ TEST(Mat44f, Construction_Elements)
 TEST(Mat44f, Construction_FromQuat)
 {
     const float angle = std::numbers::pi_v<float> / 2.0f;
-    const UnitQuatf q(Radiansf(angle), Vec3f(0.0f, 0.0f, 1.0f));
+    const UnitQuatf q(Radiansf(angle), glm::vec3(0.0f, 0.0f, 1.0f));
     const Mat44f M = q.ToMatrix();
 
     const Vec4f v(1.0f, 0.0f, 0.0f, 1.0f);
@@ -200,7 +199,7 @@ TEST(Mat44f, Multiply_Vector3_WithTranslation)
         10.0f, 20.0f, 30.0f, 1.0f
     );
 
-    const Vec3f v(1.0f, 2.0f, 3.0f);
+    const glm::vec3 v(1.0f, 2.0f, 3.0f);
     const Vec4f r = M * v;
 
     EXPECT_FLOAT_EQ(r.x, 11.0f);
@@ -218,7 +217,7 @@ TEST(Mat44f, Multiply_Vector3_NoTranslation)
         0.0f, 0.0f, 0.0f, 1.0f
     );
 
-    const Vec3f v(1.0f, 2.0f, 3.0f);
+    const glm::vec3 v(1.0f, 2.0f, 3.0f);
     const Vec4f r = M * v;
 
     EXPECT_FLOAT_EQ(r.x, 2.0f);
@@ -236,7 +235,7 @@ TEST(Mat44f, Mul_Vector3_Function)
         5.0f, 6.0f, 7.0f, 1.0f
     );
 
-    const Vec3f v(1.0f, 1.0f, 1.0f);
+    const glm::vec3 v(1.0f, 1.0f, 1.0f);
     const Vec4f r = M.Mul(v);
 
     EXPECT_FLOAT_EQ(r.x, 6.0f);
@@ -295,8 +294,8 @@ TEST(Mat44f, Equality)
 
 TEST(Mat44f, Decompose_Trs)
 {
-    const Vec3f translation(3.0f, 4.0f, 5.0f);
-    const Vec3f scale(2.0f, 3.0f, 4.0f);
+    const glm::vec3 translation(3.0f, 4.0f, 5.0f);
+    const glm::vec3 scale(2.0f, 3.0f, 4.0f);
 
     const Mat44f M(
         2.0f, 0.0f, 0.0f, 0.0f,
@@ -305,8 +304,8 @@ TEST(Mat44f, Decompose_Trs)
         translation.x, translation.y, translation.z, 1.0f
     );
 
-    Vec3f outT(0.0f, 0.0f, 0.0f);
-    Vec3f outS(0.0f, 0.0f, 0.0f);
+    glm::vec3 outT(0.0f, 0.0f, 0.0f);
+    glm::vec3 outS(0.0f, 0.0f, 0.0f);
     UnitQuatf outR(0.0f, 0.0f, 0.0f, 1.0f);
 
     M.Decompose(outT, outR, outS);

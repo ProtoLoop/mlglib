@@ -1,3 +1,4 @@
+#include <glm/geometric.hpp>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -6,7 +7,6 @@
 #include "VecMath.h"
 
 // Type aliases for convenience
-using Vec3f = Vec3<float>;
 using Vec4f = Vec4<float>;
 using UnitQuatf = UnitQuat<float>;
 using Radiansf = Radians<float>;
@@ -29,7 +29,7 @@ TEST(UnitQuatf, Construction_FromComponents)
 TEST(UnitQuatf, Construction_FromAngleAxis)
 {
     const float angle = std::numbers::pi_v<float> / 2.0f;
-    const Vec3f axis(0.0f, 0.0f, 1.0f);
+    const glm::vec3 axis(0.0f, 0.0f, 1.0f);
     const UnitQuatf q(Radiansf(angle), axis);
 
     const float s = std::sin(angle / 2.0f);
@@ -55,7 +55,7 @@ TEST(UnitQuatf, Conjugate)
 TEST(UnitQuatf, Multiply_Quat)
 {
     const float angle = std::numbers::pi_v<float> / 1.234f;
-    const Vec3f axis = Vec3f(1, 2, 3).Normalize();
+    const glm::vec3 axis = glm::normalize(glm::vec3(1, 2, 3));
     const UnitQuatf q(Radiansf(angle), axis);
     const UnitQuatf identity(0.0f, 0.0f, 0.0f, 1.0f);
 
@@ -69,14 +69,17 @@ TEST(UnitQuatf, Multiply_Quat)
 TEST(UnitQuatf, Multiply_VectorRotation)
 {
     const float angle = std::numbers::pi_v<float> / 1.234f;
-    const Vec3f axis = Vec3f(1, 2, 3).Normalize();
+    const glm::vec3 axis = glm::normalize(glm::vec3(1, 2, 3));
     const UnitQuatf q(Radiansf(angle), axis);
 
-    const Vec3f v(1.0f, 0.0f, 0.0f);
-    const Vec3f r = q * v;
+    const glm::vec3 v(1.0f, 0.0f, 0.0f);
+    const glm::vec3 r = q * v;
 
     // Rodrigues' rotation formula for rotating v around axis by angle gives:
-    const Vec3f rr = v.RotateBy(axis, Radiansf(angle));
+    const float c = std::cos(angle);
+    const float s = std::sin(angle);
+    const glm::vec3 rr =
+        (v * c) + (glm::cross(axis, v) * s) + (axis * glm::dot(axis, v) * (1.0f - c));
 
     EXPECT_NEAR(r.x, rr.x, EPS);
     EXPECT_NEAR(r.y, rr.y, EPS);
@@ -117,7 +120,7 @@ TEST(UnitQuatf, UnaryNegation)
 TEST(UnitQuatf, CompoundMultiplication)
 {
     const float angle = std::numbers::pi_v<float> / 2.0f;
-    const Vec3f axis(0.0f, 0.0f, 1.0f);
+    const glm::vec3 axis(0.0f, 0.0f, 1.0f);
     UnitQuatf q(Radiansf(angle), axis);
     const UnitQuatf identity(0.0f, 0.0f, 0.0f, 1.0f);
 
@@ -144,8 +147,8 @@ TEST(UnitQuatf, Lerp)
 {
     const float angleA = std::numbers::pi_v<float> / 2.0f;
     const float angleB = std::numbers::pi_v<float> / 4.0f;
-    const Vec3f axisA(0.0f, 0.0f, 1.0f);
-    const Vec3f axisB(0.0f, 1.0f, 0.0f);
+    const glm::vec3 axisA(0.0f, 0.0f, 1.0f);
+    const glm::vec3 axisB(0.0f, 1.0f, 0.0f);
     const UnitQuatf qA(Radiansf(angleA), axisA);
     const UnitQuatf qB(Radiansf(angleB), axisB);
 
@@ -175,10 +178,10 @@ TEST(UnitQuatf, Lerp)
 TEST(UnitQuatf, InverseRotateVector)
 {
     const float angle = std::numbers::pi_v<float> / 2.0f;
-    const Vec3f axis(0.0f, 0.0f, 1.0f);
+    const glm::vec3 axis(0.0f, 0.0f, 1.0f);
     const UnitQuatf q(Radiansf(angle), axis);
 
-    const Vec3f v(1.0f, 0.0f, 0.0f);
+    const glm::vec3 v(1.0f, 0.0f, 0.0f);
 
     const Mat44f invMat1 = q.Inverse().ToMatrix();
     const Mat44f invMat2 = q.ToMatrix().InverseAffine();

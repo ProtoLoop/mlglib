@@ -20,14 +20,14 @@ public:
 
     void Update(const InputMapper& inputMapper, const float deltaSeconds);
 
-    void SetTranslation(const Vec3f& location);
+    void SetTranslation(const glm::vec3& location);
 
     void SetRotation(const UnitQuatf& rotation);
 
 private:
     static constexpr float kHalfPi = std::numbers::pi_v<float> * 0.5f;
 
-    static UnitQuatf ClampRot(const float delta, const Vec3f& axis)
+    static UnitQuatf ClampRot(const float delta, const glm::vec3& axis)
     {
         float rot = std::max(delta, -kHalfPi);
         rot = std::min(rot, kHalfPi);
@@ -36,6 +36,6 @@ private:
 
     CameraNode* m_CameraNode{ nullptr };
 
-    Vec3f m_TargetTranslation{ 0, 0, 0 };
+    glm::vec3 m_TargetTranslation{ 0, 0, 0 };
     UnitQuatf m_TargetRotation = UnitQuatf::Identity();
 };

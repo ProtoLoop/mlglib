@@ -204,8 +204,8 @@ InputMapper::Clear()
         mouseButtonState.HeldState = false;
     }
 
-    m_MouseDelta = Vec3f{ 0, 0, 0 };
-    m_MouseWheelDelta = Vec3f{ 0, 0, 0 };
+    m_MouseDelta = glm::vec3{ 0, 0, 0 };
+    m_MouseWheelDelta = glm::vec3{ 0, 0, 0 };
 }
 
 void
@@ -348,8 +348,8 @@ InputMapper::EndFrame()
         }
     }
 
-    m_MouseDelta = Vec3f(0);
-    m_MouseWheelDelta = Vec3f(0);
+    m_MouseDelta = glm::vec3(0);
+    m_MouseWheelDelta = glm::vec3(0);
 
     for(auto& buttonState : m_KeyStates)
     {
