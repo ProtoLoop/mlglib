@@ -128,7 +128,7 @@ CreateRigidBody(const RigidBodyResource& rigidBodyRsrc,
     }
 
     const glm::vec3& pos = localTransform.T;
-    const Vec4f rot = localTransform.R.ToVector();
+    const glm::vec4 rot = localTransform.R.ToVector();
     bodyDef.position = b3Pos{ .x = pos.x, .y = pos.y, .z = pos.z };
     bodyDef.rotation = b3Quat //
         {

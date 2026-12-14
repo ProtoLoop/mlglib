@@ -17,10 +17,10 @@ UnitQuat<T>::ToMatrix() const noexcept
 
     // Column-major 4x4 rotation matrix
     return Mat44<T>{
-        Vec4<T>(1 - (2 * (yy + zz)), 2 * (xy + wz), 2 * (xz - wy), 0),
-        Vec4<T>(2 * (xy - wz), 1 - (2 * (xx + zz)), 2 * (yz + wx), 0),
-        Vec4<T>(2 * (xz + wy), 2 * (yz - wx), 1 - (2 * (xx + yy)), 0),
-        Vec4<T>(0, 0, 0, 1),
+        glm::vec<4, T>(1 - (2 * (yy + zz)), 2 * (xy + wz), 2 * (xz - wy), 0),
+        glm::vec<4, T>(2 * (xy - wz), 1 - (2 * (xx + zz)), 2 * (yz + wx), 0),
+        glm::vec<4, T>(2 * (xz + wy), 2 * (yz - wx), 1 - (2 * (xx + yy)), 0),
+        glm::vec<4, T>(0, 0, 0, 1),
     };
 }
 
@@ -104,10 +104,10 @@ Mat44<T>::Inverse() const noexcept
     const T b33 = ((a20 * s3) - (a21 * s1) + (a22 * s0)) * invDet;
 
     return Mat44<T>{
-        Vec4<T>(b00, b10, b20, b30),
-        Vec4<T>(b01, b11, b21, b31),
-        Vec4<T>(b02, b12, b22, b32),
-        Vec4<T>(b03, b13, b23, b33),
+        glm::vec<4, T>(b00, b10, b20, b30),
+        glm::vec<4, T>(b01, b11, b21, b31),
+        glm::vec<4, T>(b02, b12, b22, b32),
+        glm::vec<4, T>(b03, b13, b23, b33),
     };
 }
 
@@ -182,10 +182,10 @@ Mat44<T>::InverseAffine() const noexcept
     const T itz = (-(b20 * tx) - (b21 * ty) - (b22 * tz));
 
     return Mat44{
-        Vec4<T>(b00, b10, b20, 0),
-        Vec4<T>(b01, b11, b21, 0),
-        Vec4<T>(b02, b12, b22, 0),
-        Vec4<T>(itx, ity, itz, 1),
+        glm::vec<4, T>(b00, b10, b20, 0),
+        glm::vec<4, T>(b01, b11, b21, 0),
+        glm::vec<4, T>(b02, b12, b22, 0),
+        glm::vec<4, T>(itx, ity, itz, 1),
     };
 }
 
@@ -195,10 +195,10 @@ Mat44<T>::Transpose() const noexcept
 {
     return Mat44 //
         {
-            Vec4<T>(m[0].x, m[1].x, m[2].x, m[3].x),
-            Vec4<T>(m[0].y, m[1].y, m[2].y, m[3].y),
-            Vec4<T>(m[0].z, m[1].z, m[2].z, m[3].z),
-            Vec4<T>(m[0].w, m[1].w, m[2].w, m[3].w),
+            glm::vec<4, T>(m[0].x, m[1].x, m[2].x, m[3].x),
+            glm::vec<4, T>(m[0].y, m[1].y, m[2].y, m[3].y),
+            glm::vec<4, T>(m[0].z, m[1].z, m[2].z, m[3].z),
+            glm::vec<4, T>(m[0].w, m[1].w, m[2].w, m[3].w),
         };
 }
 
@@ -326,7 +326,7 @@ Mat44<NumType>
 TrTransform<NumType>::ToMatrix() const noexcept
 {
     Mat44<NumType> M = R.ToMatrix();
-    M[3] = Vec4<NumType>(T, 1);
+    M[3] = glm::vec<4, NumType>(T, 1);
     return M;
 }
 
@@ -349,7 +349,7 @@ TrsTransform<NumType>::ToMatrix() const noexcept
     M[0] *= S.x;
     M[1] *= S.y;
     M[2] *= S.z;
-    M[3] = Vec4<NumType>(T, 1);
+    M[3] = glm::vec<4, NumType>(T, 1);
     return M;
 }
 

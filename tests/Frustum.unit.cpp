@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <glm/detail/qualifier.hpp>
 #include <gtest/gtest.h>
 #include <numbers>
 #include <SDL3/SDL_assert.h>
@@ -16,12 +17,12 @@ constexpr float EPS = 1e-5f;
 using ContainsResult = Frustum::ContainsResult;
 
 float
-SignedDistanceToPlane(const Vec4f& plane, const glm::vec3& point)
+SignedDistanceToPlane(const glm::vec4& plane, const glm::vec3& point)
 {
-    return plane.Dot(Vec4f(point, 1.0f));
+    return glm::dot(plane, glm::vec4(point, 1.0f));
 }
 
-std::array<Vec4f, 6>
+std::array<glm::vec4, 6>
 GetPlanes(const Frustum& frustum)
 {
     return { frustum.GetLeft(),
@@ -81,8 +82,8 @@ WorldFromScreenPoint(const Frustum& localFrustum,
 {
     const glm::vec2 ndc = ScreenToNdcForTest(screenPos, screenWidth, screenHeight);
     const Mat44f invViewProj = cameraXform.ToMatrix() * localFrustum.GetMatrix().Inverse();
-    const Vec4f world = invViewProj * Vec4f(ndc, ndcDepth, 1.0f);
-    return world.xyz() / world.w;
+    const glm::vec4 world = invViewProj * glm::vec4(ndc, ndcDepth, 1.0f);
+    return glm::vec3(world) / world.w;
 }
 
 /// Lets failure-path tests check the Result after MLG_CHECK reports an assertion.
@@ -123,7 +124,7 @@ TEST(Frustum, DefaultConstruction_UsesDefaultPerspective)
     EXPECT_EQ(frustum.Contains(BoundingSphere(glm::vec3(0, 0, 5), 0.1f)), ContainsResult::Inside);
     for(const auto& plane : GetPlanes(frustum))
     {
-        EXPECT_NEAR(glm::length(plane.xyz()), 1, EPS);
+        EXPECT_NEAR(glm::length(glm::vec3(plane)), 1, EPS);
     }
 }
 
@@ -134,7 +135,7 @@ TEST(Frustum, Perspective_Create_PlanesMatchKnownGeometry)
     struct Face
     {
         const char* Name;
-        Vec4f Plane;
+        glm::vec4 Plane;
         glm::vec3 PointOnPlane;
         glm::vec3 InwardNormal;
     };
@@ -172,7 +173,7 @@ TEST(Frustum, Perspective_Create_PlanesMatchKnownGeometry)
         EXPECT_NEAR(face.Plane.x, face.InwardNormal.x, EPS);
         EXPECT_NEAR(face.Plane.y, face.InwardNormal.y, EPS);
         EXPECT_NEAR(face.Plane.z, face.InwardNormal.z, EPS);
-        EXPECT_NEAR(glm::length(face.Plane.xyz()), 1, EPS);
+        EXPECT_NEAR(glm::length(glm::vec3(face.Plane)), 1, EPS);
         EXPECT_GT(SignedDistanceToPlane(face.Plane, glm::vec3(0, 0, 4)), 0);
     }
 }
@@ -362,10 +363,10 @@ TEST(Frustum, Perspective_Projection_MapsKnownPointsToNdc)
     for(const auto& testCase : cases)
     {
         SCOPED_TRACE(testCase.Name);
-        const Vec4f clip = result->GetMatrix() * Vec4f(testCase.Point, 1);
+        const glm::vec4 clip = result->GetMatrix() * glm::vec4(testCase.Point, 1);
         ASSERT_GT(clip.w, 0);
         EXPECT_NEAR(clip.w, testCase.W, EPS);
-        const glm::vec3 ndc = clip.xyz() / clip.w;
+        const glm::vec3 ndc = glm::vec3(clip) / clip.w;
         EXPECT_NEAR(ndc.x, testCase.Ndc.x, EPS);
         EXPECT_NEAR(ndc.y, testCase.Ndc.y, EPS);
         EXPECT_NEAR(ndc.z, testCase.Ndc.z, EPS);
@@ -447,10 +448,10 @@ TEST(Frustum, Perspective_Transform_PreservesContainmentAndAgreesAcrossOverloads
     struct PlaneCase
     {
         const char* Name;
-        Vec4f Local;
-        Vec4f Identity;
-        Vec4f World;
-        Vec4f MatrixWorld;
+        glm::vec4 Local;
+        glm::vec4 Identity;
+        glm::vec4 World;
+        glm::vec4 MatrixWorld;
     };
     const PlaneCase planes[] //
         {
@@ -488,9 +489,9 @@ TEST(Frustum, Perspective_Transform_PreservesContainmentAndAgreesAcrossOverloads
     for(const auto& plane : planes)
     {
         SCOPED_TRACE(plane.Name);
-        EXPECT_NEAR((plane.Local - plane.Identity).Length(), 0, EPS);
-        EXPECT_NEAR((plane.World - plane.MatrixWorld).Length(), 0, EPS);
-        EXPECT_NEAR(glm::length(plane.World.xyz()), 1, EPS);
+        EXPECT_NEAR(glm::length(plane.Local - plane.Identity), 0, EPS);
+        EXPECT_NEAR(glm::length(plane.World - plane.MatrixWorld), 0, EPS);
+        EXPECT_NEAR(glm::length(glm::vec3(plane.World)), 1, EPS);
     }
     struct Case
     {
@@ -531,7 +532,7 @@ TEST(Frustum, Perspective_Transform_NonuniformScaleKeepsPlanesNormalized)
     struct PlaneCase
     {
         const char* Name;
-        Vec4f Plane;
+        glm::vec4 Plane;
     };
     const PlaneCase planes[] //
         {
@@ -545,7 +546,7 @@ TEST(Frustum, Perspective_Transform_NonuniformScaleKeepsPlanesNormalized)
     for(const auto& plane : planes)
     {
         SCOPED_TRACE(plane.Name);
-        EXPECT_NEAR(glm::length(plane.Plane.xyz()), 1, EPS);
+        EXPECT_NEAR(glm::length(glm::vec3(plane.Plane)), 1, EPS);
     }
     struct Case
     {
@@ -586,7 +587,7 @@ TEST(Frustum, Orthographic_Create_PlanesMatchKnownGeometry)
     struct Face
     {
         const char* Name;
-        Vec4f Plane;
+        glm::vec4 Plane;
         glm::vec3 PointOnPlane;
         glm::vec3 InwardNormal;
     };
@@ -624,7 +625,7 @@ TEST(Frustum, Orthographic_Create_PlanesMatchKnownGeometry)
         EXPECT_NEAR(face.Plane.x, face.InwardNormal.x, EPS);
         EXPECT_NEAR(face.Plane.y, face.InwardNormal.y, EPS);
         EXPECT_NEAR(face.Plane.z, face.InwardNormal.z, EPS);
-        EXPECT_NEAR(glm::length(face.Plane.xyz()), 1, EPS);
+        EXPECT_NEAR(glm::length(glm::vec3(face.Plane)), 1, EPS);
         EXPECT_GT(SignedDistanceToPlane(face.Plane, glm::vec3(0, 0, 4)), 0);
     }
 }
@@ -756,10 +757,10 @@ TEST(Frustum, Orthographic_Projection_MapsKnownPointsToNdc)
     for(const auto& testCase : cases)
     {
         SCOPED_TRACE(testCase.Name);
-        const Vec4f clip = result->GetMatrix() * Vec4f(testCase.Point, 1);
+        const glm::vec4 clip = result->GetMatrix() * glm::vec4(testCase.Point, 1);
         ASSERT_GT(clip.w, 0);
         EXPECT_NEAR(clip.w, testCase.W, EPS);
-        const glm::vec3 ndc = clip.xyz() / clip.w;
+        const glm::vec3 ndc = glm::vec3(clip) / clip.w;
         EXPECT_NEAR(ndc.x, testCase.Ndc.x, EPS);
         EXPECT_NEAR(ndc.y, testCase.Ndc.y, EPS);
         EXPECT_NEAR(ndc.z, testCase.Ndc.z, EPS);
@@ -837,10 +838,10 @@ TEST(Frustum, Orthographic_Transform_PreservesContainmentAndAgreesAcrossOverload
     struct PlaneCase
     {
         const char* Name;
-        Vec4f Local;
-        Vec4f Identity;
-        Vec4f World;
-        Vec4f MatrixWorld;
+        glm::vec4 Local;
+        glm::vec4 Identity;
+        glm::vec4 World;
+        glm::vec4 MatrixWorld;
     };
     const PlaneCase planes[] //
         {
@@ -878,9 +879,9 @@ TEST(Frustum, Orthographic_Transform_PreservesContainmentAndAgreesAcrossOverload
     for(const auto& plane : planes)
     {
         SCOPED_TRACE(plane.Name);
-        EXPECT_NEAR((plane.Local - plane.Identity).Length(), 0, EPS);
-        EXPECT_NEAR((plane.World - plane.MatrixWorld).Length(), 0, EPS);
-        EXPECT_NEAR(glm::length(plane.World.xyz()), 1, EPS);
+        EXPECT_NEAR(glm::length(plane.Local - plane.Identity), 0, EPS);
+        EXPECT_NEAR(glm::length(plane.World - plane.MatrixWorld), 0, EPS);
+        EXPECT_NEAR(glm::length(glm::vec3(plane.World)), 1, EPS);
     }
     struct Case
     {
@@ -921,7 +922,7 @@ TEST(Frustum, Orthographic_Transform_NonuniformScaleKeepsPlanesNormalized)
     struct PlaneCase
     {
         const char* Name;
-        Vec4f Plane;
+        glm::vec4 Plane;
     };
     const PlaneCase planes[] //
         {
@@ -935,7 +936,7 @@ TEST(Frustum, Orthographic_Transform_NonuniformScaleKeepsPlanesNormalized)
     for(const auto& plane : planes)
     {
         SCOPED_TRACE(plane.Name);
-        EXPECT_NEAR(glm::length(plane.Plane.xyz()), 1, EPS);
+        EXPECT_NEAR(glm::length(glm::vec3(plane.Plane)), 1, EPS);
     }
     struct Case
     {

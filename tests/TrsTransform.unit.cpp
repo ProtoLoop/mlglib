@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cmath>
 #include <numbers>
 
 #include "VecMath.h"
@@ -20,7 +19,7 @@ ExpectVec3Near(const glm::vec3& actual, const glm::vec3& expected, float eps = E
 }
 
 void
-ExpectVec4Near(const Vec4f& actual, const Vec4f& expected, float eps = EPS)
+ExpectVec4Near(const glm::vec4& actual, const glm::vec4& expected, float eps = EPS)
 {
     EXPECT_NEAR(actual.x, expected.x, eps);
     EXPECT_NEAR(actual.y, expected.y, eps);
@@ -33,7 +32,7 @@ ExpectMat44Near(const Mat44f& actual, const Mat44f& expected, float eps = EPS)
 {
     for(size_t row = 0; row < 4; ++row)
     {
-        for(size_t col = 0; col < 4; ++col)
+        for(glm::vec4::length_type col = 0; col < 4; ++col)
         {
             EXPECT_NEAR(actual[row][col], expected[row][col], eps);
         }
@@ -59,9 +58,9 @@ TEST(TrsTransformf, ToMatrix_AppliesScaleRotationTranslation)
 
     const Mat44f m = trs.ToMatrix();
 
-    ExpectVec4Near(m * glm::vec3(1.0f, 0.0f, 0.0f), Vec4f(10.0f, 0.0f, 5.0f, 1.0f));
-    ExpectVec4Near(m * glm::vec3(0.0f, 1.0f, 0.0f), Vec4f(7.0f, -2.0f, 5.0f, 1.0f));
-    ExpectVec4Near(m * glm::vec3(0.0f, 0.0f, 1.0f), Vec4f(10.0f, -2.0f, 9.0f, 1.0f));
+    ExpectVec4Near(m * glm::vec3(1.0f, 0.0f, 0.0f), glm::vec4(10.0f, 0.0f, 5.0f, 1.0f));
+    ExpectVec4Near(m * glm::vec3(0.0f, 1.0f, 0.0f), glm::vec4(7.0f, -2.0f, 5.0f, 1.0f));
+    ExpectVec4Near(m * glm::vec3(0.0f, 0.0f, 1.0f), glm::vec4(10.0f, -2.0f, 9.0f, 1.0f));
 }
 
 TEST(TrsTransformf, MultiplyOperator_Vec3_MatchesMatrixTransform)
@@ -74,8 +73,8 @@ TEST(TrsTransformf, MultiplyOperator_Vec3_MatchesMatrixTransform)
     const glm::vec3 point(1.0f, 2.0f, -1.0f);
     const glm::vec3 transformed = trs * point;
 
-    const Vec4f expected4 = trs.ToMatrix() * point;
-    ExpectVec3Near(transformed, glm::vec3(expected4.xyz()));
+    const glm::vec4 expected4 = trs.ToMatrix() * point;
+    ExpectVec3Near(transformed, glm::vec3(expected4));
 }
 
 TEST(TrsTransformf, FromMatrix_RoundTrip)

@@ -564,8 +564,7 @@ add_executable(Tests
   "tests/Quat.unit.cpp"
   "tests/Radians.unit.cpp"
   "tests/ShapeDefs.unit.cpp"
-  "tests/TrsTransform.unit.cpp"
-  "tests/Vec4.unit.cpp")
+  "tests/TrsTransform.unit.cpp")
 
 target_link_libraries(Tests PRIVATE gtest_main mlglib::mlglib)
 

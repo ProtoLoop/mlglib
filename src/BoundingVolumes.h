@@ -28,7 +28,7 @@ public:
 
     friend BoundingBox operator*(const Mat44f& transform, const BoundingBox& a) noexcept
     {
-        const Vec4f center4 = transform * Vec4f(a.m_Center, 1.0f);
+        const glm::vec4 center4 = transform * glm::vec4(a.m_Center, 1.0f);
         BoundingBox result = a;
         result.m_Center = glm::vec3(center4.x, center4.y, center4.z);
         return result;
@@ -91,7 +91,7 @@ public:
 
     friend BoundingSphere operator*(const Mat44f& transform, const BoundingSphere& a) noexcept
     {
-        const Vec4f center4 = transform * Vec4f(a.m_Center, 1.0f);
+        const glm::vec4 center4 = transform * glm::vec4(a.m_Center, 1.0f);
         BoundingSphere result = a;
         result.m_Center = glm::vec3(center4.x, center4.y, center4.z);
         return result;

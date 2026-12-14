@@ -14,10 +14,10 @@ ScreenToNdc(const glm::vec2& screenPos, const uint32_t screenWidth, const uint32
     return glm::vec2((2.0f * x) - 1.0f, 1.0f - (2.0f * y));
 }
 
-Vec4f
-NormalizePlane(const Vec4f& plane)
+glm::vec4
+NormalizePlane(const glm::vec4& plane)
 {
-    return plane / glm::length(plane.xyz());
+    return plane / glm::length(glm::vec3(plane));
 }
 } // namespace
 
@@ -77,17 +77,17 @@ Frustum::Frustum(const Projection::Perspective& settings)
     : m_Matrix(Mat44f::PerspectiveLH(
           settings.Fov, settings.AspectRatio, settings.NearClip, settings.FarClip))
 {
-    const Vec4f r0(m_Matrix[0][0], m_Matrix[1][0], m_Matrix[2][0], m_Matrix[3][0]);
-    const Vec4f r1(m_Matrix[0][1], m_Matrix[1][1], m_Matrix[2][1], m_Matrix[3][1]);
-    const Vec4f r2(m_Matrix[0][2], m_Matrix[1][2], m_Matrix[2][2], m_Matrix[3][2]);
-    const Vec4f r3(m_Matrix[0][3], m_Matrix[1][3], m_Matrix[2][3], m_Matrix[3][3]);
+    const glm::vec4 r0(m_Matrix[0][0], m_Matrix[1][0], m_Matrix[2][0], m_Matrix[3][0]);
+    const glm::vec4 r1(m_Matrix[0][1], m_Matrix[1][1], m_Matrix[2][1], m_Matrix[3][1]);
+    const glm::vec4 r2(m_Matrix[0][2], m_Matrix[1][2], m_Matrix[2][2], m_Matrix[3][2]);
+    const glm::vec4 r3(m_Matrix[0][3], m_Matrix[1][3], m_Matrix[2][3], m_Matrix[3][3]);
 
-    m_Planes[kLeft] = NormalizePlane(Vec4f(r3 + r0));
-    m_Planes[kRight] = NormalizePlane(Vec4f(r3 - r0));
-    m_Planes[kTop] = NormalizePlane(Vec4f(r3 - r1));
-    m_Planes[kBottom] = NormalizePlane(Vec4f(r3 + r1));
-    m_Planes[kNear] = NormalizePlane(Vec4f(r2));
-    m_Planes[kFar] = NormalizePlane(Vec4f(r3 - r2));
+    m_Planes[kLeft] = NormalizePlane(glm::vec4(r3 + r0));
+    m_Planes[kRight] = NormalizePlane(glm::vec4(r3 - r0));
+    m_Planes[kTop] = NormalizePlane(glm::vec4(r3 - r1));
+    m_Planes[kBottom] = NormalizePlane(glm::vec4(r3 + r1));
+    m_Planes[kNear] = NormalizePlane(glm::vec4(r2));
+    m_Planes[kFar] = NormalizePlane(glm::vec4(r3 - r2));
 
     const float tanHalfFov = std::tan(settings.Fov.GetValue() * 0.5f);
 
@@ -117,12 +117,12 @@ Frustum::Frustum(const Projection::Orthographic& settings)
     const float halfHeight = settings.Height * 0.5f;
     const float halfWidth = halfHeight * settings.AspectRatio;
 
-    m_Planes[kLeft] = Vec4f(1, 0, 0, halfWidth);
-    m_Planes[kRight] = Vec4f(-1, 0, 0, halfWidth);
-    m_Planes[kTop] = Vec4f(0, -1, 0, halfHeight);
-    m_Planes[kBottom] = Vec4f(0, 1, 0, halfHeight);
-    m_Planes[kNear] = Vec4f(0, 0, 1, -settings.NearClip);
-    m_Planes[kFar] = Vec4f(0, 0, -1, settings.FarClip);
+    m_Planes[kLeft] = glm::vec4(1, 0, 0, halfWidth);
+    m_Planes[kRight] = glm::vec4(-1, 0, 0, halfWidth);
+    m_Planes[kTop] = glm::vec4(0, -1, 0, halfHeight);
+    m_Planes[kBottom] = glm::vec4(0, 1, 0, halfHeight);
+    m_Planes[kNear] = glm::vec4(0, 0, 1, -settings.NearClip);
+    m_Planes[kFar] = glm::vec4(0, 0, -1, settings.FarClip);
 
     m_Corners = //
         {
@@ -184,12 +184,12 @@ Frustum::Frustum(const Projection::Perspective& settings,
     const glm::vec3 bottomNormal = glm::cross(ray01, ray11);
 
     // Frustum planes in local space.
-    m_Planes[kLeft] = Vec4f(leftNormal, 0);
-    m_Planes[kRight] = Vec4f(rightNormal, 0);
-    m_Planes[kTop] = Vec4f(topNormal, 0);
-    m_Planes[kBottom] = Vec4f(bottomNormal, 0);
-    m_Planes[kNear] = Vec4f(0, 0, 1, -settings.NearClip);
-    m_Planes[kFar] = Vec4f(0, 0, -1, settings.FarClip);
+    m_Planes[kLeft] = glm::vec4(leftNormal, 0);
+    m_Planes[kRight] = glm::vec4(rightNormal, 0);
+    m_Planes[kTop] = glm::vec4(topNormal, 0);
+    m_Planes[kBottom] = glm::vec4(bottomNormal, 0);
+    m_Planes[kNear] = glm::vec4(0, 0, 1, -settings.NearClip);
+    m_Planes[kFar] = glm::vec4(0, 0, -1, settings.FarClip);
 
     m_Corners = //
         {
@@ -218,14 +218,14 @@ Frustum::Transform(const Mat44f& transform) const
 
     const std::array<glm::vec3, kNumCorners> transformedCorners = //
         {
-            (transform * Vec4f(m_Corners[0], 1)).xyz(),
-            (transform * Vec4f(m_Corners[1], 1)).xyz(),
-            (transform * Vec4f(m_Corners[2], 1)).xyz(),
-            (transform * Vec4f(m_Corners[3], 1)).xyz(),
-            (transform * Vec4f(m_Corners[4], 1)).xyz(),
-            (transform * Vec4f(m_Corners[5], 1)).xyz(),
-            (transform * Vec4f(m_Corners[6], 1)).xyz(),
-            (transform * Vec4f(m_Corners[7], 1)).xyz(),
+            glm::vec3(transform * glm::vec4(m_Corners[0], 1)),
+            glm::vec3(transform * glm::vec4(m_Corners[1], 1)),
+            glm::vec3(transform * glm::vec4(m_Corners[2], 1)),
+            glm::vec3(transform * glm::vec4(m_Corners[3], 1)),
+            glm::vec3(transform * glm::vec4(m_Corners[4], 1)),
+            glm::vec3(transform * glm::vec4(m_Corners[5], 1)),
+            glm::vec3(transform * glm::vec4(m_Corners[6], 1)),
+            glm::vec3(transform * glm::vec4(m_Corners[7], 1)),
         };
 
     return Frustum(NormalizePlane(invTranspose * m_Planes[kLeft]),
@@ -241,14 +241,14 @@ Frustum::Transform(const Mat44f& transform) const
 Frustum::ContainsResult
 Frustum::Contains(const BoundingSphere& sphere) const
 {
-    const Vec4f pos4(sphere.GetCenter(), 1);
+    const glm::vec4 pos4(sphere.GetCenter(), 1);
     const float radius = sphere.GetRadius();
 
     ContainsResult result = ContainsResult::Inside;
 
-    for(const Vec4f& plane : m_Planes)
+    for(const glm::vec4& plane : m_Planes)
     {
-        const float distance = plane.Dot(pos4);
+        const float distance = glm::dot(plane, pos4);
 
         if(distance <= -radius)
         {

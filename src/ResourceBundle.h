@@ -717,7 +717,7 @@ MLG_ASSERT_SIZE(DirectionalLightResource, 16)
     X(ResourceBundle::IndexType, FirstChildIndex, ResourceBundle::kInvalidIndex)                   \
     X(ResourceBundle::IndexType, ChildCount, 0)                                                    \
     X(glm::vec3, LocalPos, glm::vec3{ 0.0f, 0.0f, 0.0f })                                                  \
-    X(Vec4f, LocalRot, Vec4f{ 0.0f, 0.0f, 0.0f, 1.0f })                                            \
+    X(glm::vec4, LocalRot, glm::vec4{ 0.0f, 0.0f, 0.0f, 1.0f })                                            \
     X(glm::vec3, LocalScale, glm::vec3{ 1.0f, 1.0f, 1.0f })
 
 struct SceneNodeResource final

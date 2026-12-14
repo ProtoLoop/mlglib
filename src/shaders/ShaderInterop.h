@@ -14,9 +14,9 @@ static_assert(std::is_floating_point_v<RgbaColorf::ValueType>,
 static_assert(sizeof(RgbaColorf) == kSizeofVec4,
     "RgbaColorf must be 16 bytes to ensure proper alignment in uniform/storage buffers");
 
-static_assert(std::is_floating_point_v<Vec4f::ValueType>, "Vec4f must use a floating-point type");
-static_assert(sizeof(Vec4f) == kSizeofVec4,
-    "Vec4f must be 16 bytes to ensure proper alignment in uniform/storage buffers");
+static_assert(std::is_floating_point_v<glm::vec4::value_type>, "glm::vec4 must use a floating-point type");
+static_assert(sizeof(glm::vec4) == kSizeofVec4,
+    "glm::vec4 must be 16 bytes to ensure proper alignment in uniform/storage buffers");
 
 static_assert(std::is_floating_point_v<glm::vec3::value_type>, "glm::vec3 must use a floating-point type");
 static_assert(sizeof(glm::vec3) == kSizeofVec3,

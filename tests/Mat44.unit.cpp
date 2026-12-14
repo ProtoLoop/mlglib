@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <utility>
 
 #include <cmath>
 #include <numbers>
@@ -8,7 +9,6 @@
 // NOLINTBEGIN(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers)
 
 // Type aliases for convenience
-using Vec4f = Vec4<float>;
 using Mat44f = Mat44<float>;
 using UnitQuatf = UnitQuat<float>;
 using Radiansf = Radians<float>;
@@ -83,8 +83,8 @@ TEST(Mat44f, Construction_FromQuat)
     const UnitQuatf q(Radiansf(angle), glm::vec3(0.0f, 0.0f, 1.0f));
     const Mat44f M = q.ToMatrix();
 
-    const Vec4f v(1.0f, 0.0f, 0.0f, 1.0f);
-    const Vec4f r = M * v;
+    const glm::vec4 v(1.0f, 0.0f, 0.0f, 1.0f);
+    const glm::vec4 r = M * v;
 
     EXPECT_NEAR(r.x, 0.0f, EPS);
     EXPECT_NEAR(r.y, 1.0f, EPS);
@@ -159,15 +159,15 @@ TEST(Mat44f, Multiply_Vector4)
         0.0f, 0.0f, 0.0f, 1.0f
     );
 
-    const Vec4f v(1.0f, 2.0f, 3.0f, 1.0f);
-    const Vec4f r = M * v;
+    const glm::vec4 v(1.0f, 2.0f, 3.0f, 1.0f);
+    const glm::vec4 r = M * v;
 
     EXPECT_FLOAT_EQ(r.x, 1.0f);
     EXPECT_FLOAT_EQ(r.y, 4.0f);
     EXPECT_FLOAT_EQ(r.z, 9.0f);
     EXPECT_FLOAT_EQ(r.w, 1.0f);
 
-    const Vec4f r2 = M.m[0] * v.x + M.m[1] * v.y + M.m[2] * v.z + M.m[3] * v.w;
+    const glm::vec4 r2 = M.m[0] * v.x + M.m[1] * v.y + M.m[2] * v.z + M.m[3] * v.w;
 
     EXPECT_EQ(r, r2);
 }
@@ -181,8 +181,8 @@ TEST(Mat44f, Mul_Vector4_Function)
         0.0f, 0.0f, 0.0f, 1.0f
     );
 
-    const Vec4f v(1.0f, 2.0f, 3.0f, 1.0f);
-    const Vec4f r = M.Mul(v);
+    const glm::vec4 v(1.0f, 2.0f, 3.0f, 1.0f);
+    const glm::vec4 r = M.Mul(v);
 
     EXPECT_FLOAT_EQ(r.x, 2.0f);
     EXPECT_FLOAT_EQ(r.y, 6.0f);
@@ -200,7 +200,7 @@ TEST(Mat44f, Multiply_Vector3_WithTranslation)
     );
 
     const glm::vec3 v(1.0f, 2.0f, 3.0f);
-    const Vec4f r = M * v;
+    const glm::vec4 r = M * v;
 
     EXPECT_FLOAT_EQ(r.x, 11.0f);
     EXPECT_FLOAT_EQ(r.y, 22.0f);
@@ -218,7 +218,7 @@ TEST(Mat44f, Multiply_Vector3_NoTranslation)
     );
 
     const glm::vec3 v(1.0f, 2.0f, 3.0f);
-    const Vec4f r = M * v;
+    const glm::vec4 r = M * v;
 
     EXPECT_FLOAT_EQ(r.x, 2.0f);
     EXPECT_FLOAT_EQ(r.y, 6.0f);
@@ -236,7 +236,7 @@ TEST(Mat44f, Mul_Vector3_Function)
     );
 
     const glm::vec3 v(1.0f, 1.0f, 1.0f);
-    const Vec4f r = M.Mul(v);
+    const glm::vec4 r = M.Mul(v);
 
     EXPECT_FLOAT_EQ(r.x, 6.0f);
     EXPECT_FLOAT_EQ(r.y, 8.0f);
@@ -381,9 +381,9 @@ TEST(Mat44f, Inverse_NonAffine)
     // The product should be close to identity
     for (size_t i = 0; i < 4; ++i)
     {
-        for (size_t j = 0; j < 4; ++j)
+        for (glm::vec4::length_type j = 0; j < 4; ++j)
         {
-            EXPECT_NEAR(I[i][j], (i == j) ? 1.0f : 0.0f, 1e-3f);
+            EXPECT_NEAR(I[i][j], std::cmp_equal(i, j) ? 1.0f : 0.0f, 1e-3f);
         }
     }
 }
@@ -401,9 +401,9 @@ TEST(Mat44f, Inverse_Random)
     const Mat44f I = M * inv;
     for (size_t i = 0; i < 4; ++i)
     {
-        for (size_t j = 0; j < 4; ++j)
+        for (glm::vec4::length_type j = 0; j < 4; ++j)
         {
-            EXPECT_NEAR(I[i][j], (i == j) ? 1.0f : 0.0f, 1e-3f);
+            EXPECT_NEAR(I[i][j], std::cmp_equal(i, j) ? 1.0f : 0.0f, 1e-3f);
         }
     }
 }
@@ -421,9 +421,9 @@ TEST(Mat44f, InverseAffine_Basic)
     const Mat44f I = M * inv;
     for (size_t i = 0; i < 4; ++i)
     {
-        for (size_t j = 0; j < 4; ++j)
+        for (glm::vec4::length_type j = 0; j < 4; ++j)
         {
-            EXPECT_NEAR(I[i][j], (i == j) ? 1.0f : 0.0f, 1e-4f);
+            EXPECT_NEAR(I[i][j], std::cmp_equal(i, j) ? 1.0f : 0.0f, 1e-4f);
         }
     }
 }
@@ -441,7 +441,7 @@ TEST(Mat44f, InverseAffine_NonInvertible)
     // Should return zero matrix
     for (size_t i = 0; i < 4; ++i)
     {
-        for (size_t j = 0; j < 4; ++j)
+        for (glm::vec4::length_type j = 0; j < 4; ++j)
         {
             EXPECT_FLOAT_EQ(inv[i][j], 0.0f);
         }
@@ -459,9 +459,9 @@ TEST(Mat44f, InverseAffine_TranslationOnly)
     const Mat44f I = M * inv;
     for (size_t i = 0; i < 4; ++i)
     {
-        for (size_t j = 0; j < 4; ++j)
+        for (glm::vec4::length_type j = 0; j < 4; ++j)
         {
-            EXPECT_NEAR(I[i][j], (i == j) ? 1.0f : 0.0f, 1e-5f);
+            EXPECT_NEAR(I[i][j], std::cmp_equal(i, j) ? 1.0f : 0.0f, 1e-5f);
         }
     }
 }

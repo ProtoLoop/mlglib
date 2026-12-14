@@ -51,12 +51,12 @@ public:
     /// The bounding sphere must be in the same space as the frustum.
     ContainsResult Contains(const BoundingSphere& sphere) const;
 
-    const Vec4f& GetLeft() const { return m_Planes[kLeft]; }
-    const Vec4f& GetRight() const { return m_Planes[kRight]; }
-    const Vec4f& GetTop() const { return m_Planes[kTop]; }
-    const Vec4f& GetBottom() const { return m_Planes[kBottom]; }
-    const Vec4f& GetNear() const { return m_Planes[kNear]; }
-    const Vec4f& GetFar() const { return m_Planes[kFar]; }
+    const glm::vec4& GetLeft() const { return m_Planes[kLeft]; }
+    const glm::vec4& GetRight() const { return m_Planes[kRight]; }
+    const glm::vec4& GetTop() const { return m_Planes[kTop]; }
+    const glm::vec4& GetBottom() const { return m_Planes[kBottom]; }
+    const glm::vec4& GetNear() const { return m_Planes[kNear]; }
+    const glm::vec4& GetFar() const { return m_Planes[kFar]; }
 
     const std::array<glm::vec3, kNumCorners>& GetCorners() const { return m_Corners; }
 
@@ -81,12 +81,12 @@ private:
         const uint32_t screenWidth,
         const uint32_t screenHeight);
 
-    Frustum(const Vec4f& left,
-        const Vec4f& right,
-        const Vec4f& top,
-        const Vec4f& bottom,
-        const Vec4f& near,
-        const Vec4f& far,
+    Frustum(const glm::vec4& left,
+        const glm::vec4& right,
+        const glm::vec4& top,
+        const glm::vec4& bottom,
+        const glm::vec4& near,
+        const glm::vec4& far,
         const Mat44f& matrix,
         const std::array<glm::vec3, kNumCorners>& corners)
         : m_Planes{ left, right, top, bottom, near, far },
@@ -95,7 +95,7 @@ private:
     {
     }
 
-    Vec4f m_Planes[kNumPlanes]{};
+    glm::vec4 m_Planes[kNumPlanes]{};
 
     Mat44f m_Matrix{ 1 };
     std::array<glm::vec3, kNumCorners> m_Corners{};

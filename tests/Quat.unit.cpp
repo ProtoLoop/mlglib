@@ -7,7 +7,6 @@
 #include "VecMath.h"
 
 // Type aliases for convenience
-using Vec4f = Vec4<float>;
 using UnitQuatf = UnitQuat<float>;
 using Radiansf = Radians<float>;
 
@@ -168,7 +167,7 @@ TEST(UnitQuatf, Lerp)
 
     // At t=0.5, result must be the normalized midpoint of the two component vectors
     const UnitQuatf r05 = qA.Lerp(qB, 0.5f);
-    const Vec4f expected = ((qA.ToVector() + qB.ToVector()) * 0.5f).Normalize();
+    const glm::vec4 expected = glm::normalize((qA.ToVector() + qB.ToVector()) * 0.5f);
     EXPECT_NEAR(r05.ToVector().x, expected.x, EPS);
     EXPECT_NEAR(r05.ToVector().y, expected.y, EPS);
     EXPECT_NEAR(r05.ToVector().z, expected.z, EPS);
@@ -186,8 +185,8 @@ TEST(UnitQuatf, InverseRotateVector)
     const Mat44f invMat1 = q.Inverse().ToMatrix();
     const Mat44f invMat2 = q.ToMatrix().InverseAffine();
 
-    const Vec4f r1 = invMat1 * v;
-    const Vec4f r2 = invMat2 * v;
+    const glm::vec4 r1 = invMat1 * v;
+    const glm::vec4 r2 = invMat2 * v;
 
     EXPECT_NEAR(r1.x, 0.0f, EPS);
     EXPECT_NEAR(r1.y, -1.0f, EPS);
@@ -197,7 +196,7 @@ TEST(UnitQuatf, InverseRotateVector)
     EXPECT_NEAR(r2.y, -1.0f, EPS);
     EXPECT_NEAR(r2.z, 0.0f, EPS);
 
-    const Vec4f diff = r1 - r2;
+    const glm::vec4 diff = r1 - r2;
     EXPECT_NEAR(diff.x, 0.0f, EPS);
     EXPECT_NEAR(diff.y, 0.0f, EPS);
     EXPECT_NEAR(diff.z, 0.0f, EPS);

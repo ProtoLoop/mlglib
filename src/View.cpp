@@ -507,14 +507,14 @@ View::RenderShadowPass(const TrTransformf& cameraWsXForm,
     // Transform the camera frustum corners into light space.
     const std::array<glm::vec3, std::size(corners)> lightSpaceCorners = //
         {
-            (m * Vec4f(corners[0], 1)).xyz(),
-            (m * Vec4f(corners[1], 1)).xyz(),
-            (m * Vec4f(corners[2], 1)).xyz(),
-            (m * Vec4f(corners[3], 1)).xyz(),
-            (m * Vec4f(corners[4], 1)).xyz(),
-            (m * Vec4f(corners[5], 1)).xyz(),
-            (m * Vec4f(corners[6], 1)).xyz(),
-            (m * Vec4f(corners[7], 1)).xyz(),
+            glm::vec3(m * glm::vec4(corners[0], 1)),
+            glm::vec3(m * glm::vec4(corners[1], 1)),
+            glm::vec3(m * glm::vec4(corners[2], 1)),
+            glm::vec3(m * glm::vec4(corners[3], 1)),
+            glm::vec3(m * glm::vec4(corners[4], 1)),
+            glm::vec3(m * glm::vec4(corners[5], 1)),
+            glm::vec3(m * glm::vec4(corners[6], 1)),
+            glm::vec3(m * glm::vec4(corners[7], 1)),
         };
 
     // Re-compute the bounding box of the camera frustum, but this time in light space.
