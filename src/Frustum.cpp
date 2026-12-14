@@ -178,10 +178,10 @@ Frustum::Frustum(const Projection::Perspective& settings,
     const glm::vec3 ray10 = glm::vec3(ndc10.x * xScale, ndc10.y * tanHalfFov, 1);
 
     // Frustum plane normals in local space.
-    const glm::vec3 leftNormal = glm::cross(ray00, ray01);
-    const glm::vec3 rightNormal = glm::cross(ray11, ray10);
-    const glm::vec3 topNormal = glm::cross(ray10, ray00);
-    const glm::vec3 bottomNormal = glm::cross(ray01, ray11);
+    const glm::vec3 leftNormal = glm::normalize(glm::cross(ray00, ray01));
+    const glm::vec3 rightNormal = glm::normalize(glm::cross(ray11, ray10));
+    const glm::vec3 topNormal = glm::normalize(glm::cross(ray10, ray00));
+    const glm::vec3 bottomNormal = glm::normalize(glm::cross(ray01, ray11));
 
     // Frustum planes in local space.
     m_Planes[kLeft] = glm::vec4(leftNormal, 0);

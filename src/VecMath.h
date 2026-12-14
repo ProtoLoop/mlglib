@@ -4,13 +4,13 @@
 
 #include <cmath>
 #include <cstddef>
-#include <limits>
-#include <numbers>
-
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+#include <limits>
+#include <numbers>
+
 
 template<typename T>
 class Mat44;
@@ -18,8 +18,8 @@ class Mat44;
 // For binary operators we prefer friend functions to allow for implicit conversions on both sides
 // of the operator. For example:
 //     glm::vec3 v(1.0f, 2.0f, 3.0f);
-//     glm::vec3 result = 2.0f * v; // Implicitly converts 2.0f to glm::vec3(2.0f, 2.0f, 2.0f) and calls
-//     operator*(glm::vec3, glm::vec3)
+//     glm::vec3 result = 2.0f * v; // Implicitly converts 2.0f to glm::vec3(2.0f, 2.0f, 2.0f) and
+//     calls operator*(glm::vec3, glm::vec3)
 
 // That's just an example.  In general it's an anti pattern to allow implicit conversions.
 // But in cases where we do have implicit conversions we want binary operators to work.
@@ -260,14 +260,14 @@ public:
         {
             // Project world +Y onto the plane perpendicular to forward by
             // constructing right first, then the closest perpendicular up axis.
-            right = glm::normalize(glm::cross(glm::vec<3, T>{0,1,0}, forward));
+            right = glm::normalize(glm::cross(glm::vec<3, T>{ 0, 1, 0 }, forward));
             up = glm::cross(forward, right);
         }
         else
         {
             // Near either Y pole, world +Y cannot reliably determine roll.
             // Prefer world +X as right instead, without changing forward.
-            up = glm::normalize(glm::cross(forward, glm::vec<3, T>{1,0,0}));
+            up = glm::normalize(glm::cross(forward, glm::vec<3, T>{ 1, 0, 0 }));
             right = glm::cross(up, forward);
         }
 
@@ -277,7 +277,8 @@ public:
     /// Creates a rotation from its local X, Y, and Z axes expressed in world space.
     /// The axes must be unit length, mutually perpendicular, and describe a rotation,
     /// not a reflection. They are the columns of the corresponding rotation matrix.
-    static UnitQuat FromBasis(const glm::vec<3, T>& right, const glm::vec<3, T>& up, const glm::vec<3, T>& forward)
+    static UnitQuat FromBasis(
+        const glm::vec<3, T>& right, const glm::vec<3, T>& up, const glm::vec<3, T>& forward)
     {
         // Choose a well-conditioned component when converting to a quaternion,
         // including for half-turns such as facing -Z.
@@ -394,8 +395,10 @@ public:
 
     constexpr Mat44() = default;
 
-    constexpr Mat44(
-        const glm::vec<4, T>& col0, const glm::vec<4, T>& col1, const glm::vec<4, T>& col2, const glm::vec<4, T>& col3) noexcept
+    constexpr Mat44(const glm::vec<4, T>& col0,
+        const glm::vec<4, T>& col1,
+        const glm::vec<4, T>& col2,
+        const glm::vec<4, T>& col3) noexcept
     {
         m[0] = col0;
         m[1] = col1;
@@ -469,7 +472,8 @@ public:
 
     [[nodiscard]] Mat44 Transpose() const noexcept;
 
-    void Decompose(glm::vec<3, T>& translation, UnitQuat<T>& rotation, glm::vec<3, T>& scale) const noexcept;
+    void Decompose(
+        glm::vec<3, T>& translation, UnitQuat<T>& rotation, glm::vec<3, T>& scale) const noexcept;
 
     constexpr glm::vec<4, T>& operator[](size_t index) noexcept { return m[index]; }
 
@@ -480,7 +484,8 @@ public:
         return Mat44{ a * b[0], a * b[1], a * b[2], a * b[3] };
     }
 
-    constexpr friend glm::vec<4, T> operator*(const Mat44& mat, const glm::vec<4, T>& vector) noexcept
+    constexpr friend glm::vec<4, T> operator*(const Mat44& mat,
+        const glm::vec<4, T>& vector) noexcept
     {
         return (mat.m[0] * vector.x)
             + (mat.m[1] * vector.y)
@@ -488,7 +493,8 @@ public:
             + (mat.m[3] * vector.w);
     }
 
-    constexpr friend glm::vec<4, T> operator*(const Mat44& mat, const glm::vec<3, T>& vector) noexcept
+    constexpr friend glm::vec<4, T> operator*(const Mat44& mat,
+        const glm::vec<3, T>& vector) noexcept
     {
         return (mat.m[0] * vector.x) + (mat.m[1] * vector.y) + (mat.m[2] * vector.z) + mat.m[3];
     }
@@ -529,17 +535,17 @@ public:
 
     constexpr glm::vec<3, NumType> LocalXAxis() const noexcept
     {
-        return (R * glm::vec<3, NumType>::XAXIS()).Normalize();
+        return glm::normalize(R * glm::vec<3, NumType>{ 1, 0, 0 });
     }
 
     constexpr glm::vec<3, NumType> LocalYAxis() const noexcept
     {
-        return (R * glm::vec<3, NumType>::YAXIS()).Normalize();
+        return glm::normalize(R * glm::vec<3, NumType>{ 0, 1, 0 });
     }
 
     constexpr glm::vec<3, NumType> LocalZAxis() const noexcept
     {
-        return (R * glm::vec<3, NumType>::ZAXIS()).Normalize();
+        return glm::normalize(R * glm::vec<3, NumType>{ 0, 0, 1 });
     }
 
     constexpr friend glm::vec<3, NumType> operator*(const TrTransform& transform,
@@ -581,17 +587,17 @@ public:
 
     constexpr glm::vec<3, NumType> LocalXAxis() const noexcept
     {
-        return glm::normalize(R * glm::vec<3, NumType>{1,0,0});
+        return glm::normalize(R * glm::vec<3, NumType>{ 1, 0, 0 });
     }
 
     constexpr glm::vec<3, NumType> LocalYAxis() const noexcept
     {
-        return glm::normalize(R * glm::vec<3, NumType>{0,1,0});
+        return glm::normalize(R * glm::vec<3, NumType>{ 0, 1, 0 });
     }
 
     constexpr glm::vec<3, NumType> LocalZAxis() const noexcept
     {
-        return glm::normalize(R * glm::vec<3, NumType>{0,0,1});
+        return glm::normalize(R * glm::vec<3, NumType>{ 0, 0, 1 });
     }
 
     constexpr friend glm::vec<3, NumType> operator*(const TrsTransform<NumType>& transform,
