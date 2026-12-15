@@ -2,6 +2,8 @@
 
 #include "BoundingVolumes.h"
 #include <glm/geometric.hpp>
+#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/matrix.hpp>
 
 namespace
 {
@@ -74,8 +76,8 @@ Frustum::Create(const Projection::Perspective& settings,
 }
 
 Frustum::Frustum(const Projection::Perspective& settings)
-    : m_Matrix(Mat44f::PerspectiveLH(
-          settings.Fov, settings.AspectRatio, settings.NearClip, settings.FarClip))
+    : m_Matrix(glm::perspectiveLH_ZO(
+          settings.Fov.GetValue(), settings.AspectRatio, settings.NearClip, settings.FarClip))
 {
     const glm::vec4 r0(m_Matrix[0][0], m_Matrix[1][0], m_Matrix[2][0], m_Matrix[3][0]);
     const glm::vec4 r1(m_Matrix[0][1], m_Matrix[1][1], m_Matrix[2][1], m_Matrix[3][1]);
@@ -111,8 +113,12 @@ Frustum::Frustum(const Projection::Perspective& settings)
 }
 
 Frustum::Frustum(const Projection::Orthographic& settings)
-    : m_Matrix(Mat44f::OrthographicLH(
-          settings.Height, settings.AspectRatio, settings.NearClip, settings.FarClip))
+    : m_Matrix(glm::orthoLH_ZO(-(settings.Height * settings.AspectRatio * 0.5f),
+          (settings.Height * settings.AspectRatio * 0.5f),
+          -settings.Height * 0.5f,
+          settings.Height * 0.5f,
+          settings.NearClip,
+          settings.FarClip))
 {
     const float halfHeight = settings.Height * 0.5f;
     const float halfWidth = halfHeight * settings.AspectRatio;
@@ -142,8 +148,8 @@ Frustum::Frustum(const Projection::Perspective& settings,
     const Rect& selectRect,
     const uint32_t screenWidth,
     const uint32_t screenHeight)
-    : m_Matrix(Mat44f::PerspectiveLH(
-          settings.Fov, settings.AspectRatio, settings.NearClip, settings.FarClip))
+    : m_Matrix(glm::perspectiveLH_ZO(
+          settings.Fov.GetValue(), settings.AspectRatio, settings.NearClip, settings.FarClip))
 {
     uint32_t srcW = screenWidth, scrH = screenHeight;
     if(!MLG_VERIFY(screenWidth > 0, "Screen width must be non-zero"))
@@ -212,9 +218,9 @@ Frustum::Transform(const TrTransformf& transform) const
 }
 
 Frustum
-Frustum::Transform(const Mat44f& transform) const
+Frustum::Transform(const glm::mat4x4& transform) const
 {
-    const Mat44f invTranspose = transform.InverseAffine().Transpose();
+    const glm::mat4x4& invTranspose = glm::transpose(glm::inverse(transform));
 
     const std::array<glm::vec3, kNumCorners> transformedCorners = //
         {

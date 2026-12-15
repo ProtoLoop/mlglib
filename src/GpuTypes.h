@@ -1,6 +1,5 @@
 #pragma once
 
-#include "AssertHelper.h"
 #include "Result.h"
 #include "shaders/ShaderInterop.h"
 #include "TextureFormat.h"

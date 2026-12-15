@@ -1,19 +1,14 @@
 #pragma once
 
-#include "AssertHelper.h"
+#include "Log.h"
+#include "Result.h"
 
 #include <cmath>
 #include <cstddef>
 #include <glm/geometric.hpp>
-#include <glm/vec2.hpp>
-#include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
+#include <glm/mat4x4.hpp>
 #include <limits>
 #include <numbers>
-
-
-template<typename T>
-class Mat44;
 
 // For binary operators we prefer friend functions to allow for implicit conversions on both sides
 // of the operator. For example:
@@ -316,7 +311,7 @@ public:
             (right.y - up.x) / s);
     }
 
-    Mat44<T> ToMatrix() const noexcept;
+    glm::mat<4, 4, T> ToMatrix() const noexcept;
 
     constexpr UnitQuat Conjugate() const noexcept
     {
@@ -380,134 +375,6 @@ private:
     glm::vec<4, T> m_Vec;
 };
 
-// 4x4 column-major matrix
-template<typename T>
-class Mat44
-{
-    static_assert(std::is_floating_point_v<T>, "Mat44 requires a floating-point type");
-
-public:
-    using ValueType = T;
-
-    glm::vec<4, T> m[4];
-
-    static constexpr Mat44<T> Identity() noexcept { return Mat44<T>(T{ 1 }); }
-
-    constexpr Mat44() = default;
-
-    constexpr Mat44(const glm::vec<4, T>& col0,
-        const glm::vec<4, T>& col1,
-        const glm::vec<4, T>& col2,
-        const glm::vec<4, T>& col3) noexcept
-    {
-        m[0] = col0;
-        m[1] = col1;
-        m[2] = col2;
-        m[3] = col3;
-    }
-
-    // NOLINTBEGIN(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers)
-    constexpr explicit Mat44(const T (&arr)[16]) noexcept
-        : Mat44(glm::vec<4, T>(arr[0], arr[1], arr[2], arr[3]),
-              glm::vec<4, T>(arr[4], arr[5], arr[6], arr[7]),
-              glm::vec<4, T>(arr[8], arr[9], arr[10], arr[11]),
-              glm::vec<4, T>(arr[12], arr[13], arr[14], arr[15]))
-    // NOLINTEND(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers))
-    {
-    }
-
-    constexpr explicit Mat44(T value) noexcept
-        : Mat44(glm::vec<4, T>(value, 0, 0, 0),
-              glm::vec<4, T>(0, value, 0, 0),
-              glm::vec<4, T>(0, 0, value, 0),
-              glm::vec<4, T>(0, 0, 0, value))
-    {
-    }
-
-    constexpr Mat44(T m00,
-        T m01,
-        T m02,
-        T m03,
-        T m10,
-        T m11,
-        T m12,
-        T m13,
-        T m20,
-        T m21,
-        T m22,
-        T m23,
-        T m30,
-        T m31,
-        T m32,
-        T m33) noexcept
-        : Mat44(glm::vec<4, T>(m00, m01, m02, m03),
-              glm::vec<4, T>(m10, m11, m12, m13),
-              glm::vec<4, T>(m20, m21, m22, m23),
-              glm::vec<4, T>(m30, m31, m32, m33))
-    {
-    }
-
-    [[nodiscard]] constexpr Mat44 Mul(const Mat44& other) const noexcept { return *this * other; }
-
-    [[nodiscard]] constexpr glm::vec<4, T> Mul(const glm::vec<4, T>& vector) const noexcept
-    {
-        return *this * vector;
-    }
-
-    [[nodiscard]] constexpr glm::vec<4, T> Mul(const glm::vec<3, T>& vector) const noexcept
-    {
-        return *this * vector;
-    }
-
-    constexpr friend bool operator==(const Mat44& a, const Mat44& b) noexcept
-    {
-        return a.m[0] == b.m[0] && a.m[1] == b.m[1] && a.m[2] == b.m[2] && a.m[3] == b.m[3];
-    }
-
-    constexpr Mat44& operator*=(const Mat44& that) noexcept { return *this = *this * that; }
-
-    [[nodiscard]] Mat44<T> Inverse() const noexcept;
-
-    [[nodiscard]] Mat44 InverseAffine() const noexcept;
-
-    [[nodiscard]] Mat44 Transpose() const noexcept;
-
-    void Decompose(
-        glm::vec<3, T>& translation, UnitQuat<T>& rotation, glm::vec<3, T>& scale) const noexcept;
-
-    constexpr glm::vec<4, T>& operator[](size_t index) noexcept { return m[index]; }
-
-    constexpr const glm::vec<4, T>& operator[](size_t index) const noexcept { return m[index]; }
-
-    constexpr friend Mat44 operator*(const Mat44& a, const Mat44& b) noexcept
-    {
-        return Mat44{ a * b[0], a * b[1], a * b[2], a * b[3] };
-    }
-
-    constexpr friend glm::vec<4, T> operator*(const Mat44& mat,
-        const glm::vec<4, T>& vector) noexcept
-    {
-        return (mat.m[0] * vector.x)
-            + (mat.m[1] * vector.y)
-            + (mat.m[2] * vector.z)
-            + (mat.m[3] * vector.w);
-    }
-
-    constexpr friend glm::vec<4, T> operator*(const Mat44& mat,
-        const glm::vec<3, T>& vector) noexcept
-    {
-        return (mat.m[0] * vector.x) + (mat.m[1] * vector.y) + (mat.m[2] * vector.z) + mat.m[3];
-    }
-
-    /// Perspective projection matrix for a left-handed coordinate system.
-    static Mat44 PerspectiveLH(
-        const Radians<T> fov, const T aspectRatio, const T nearClip, const T farClip) noexcept;
-
-    /// Orthographic projection matrix for a left-handed coordinate system.
-    static Mat44 OrthographicLH(
-        const T height, const T aspectRatio, const T nearClip, const T farClip) noexcept;
-};
-
 template<typename NumType>
 class TrsTransform;
 
@@ -527,7 +394,7 @@ public:
         return TrTransform{ UnitQuat<NumType>::Identity(), glm::vec<3, NumType>{ 0 } };
     }
 
-    Mat44<NumType> ToMatrix() const noexcept;
+    glm::mat<4, 4, NumType> ToMatrix() const noexcept;
 
     TrsTransform<NumType> ToTrsTransform() const noexcept;
 
@@ -579,9 +446,9 @@ public:
             glm::vec<3, NumType>{ 1 } };
     }
 
-    static TrsTransform FromMatrix(const Mat44<NumType>& mat) noexcept;
+    static Result<TrsTransform> FromMatrix(const glm::mat<4, 4, NumType>& mat) noexcept;
 
-    Mat44<NumType> ToMatrix() const noexcept;
+    glm::mat<4, 4, NumType> ToMatrix() const noexcept;
 
     TrTransform<NumType> ToTrTransform() const noexcept { return TrTransform<NumType>{ R, T }; }
 
@@ -750,7 +617,6 @@ private:
 
 using Radiansf = Radians<float>;
 using UnitQuatf = UnitQuat<float>;
-using Mat44f = Mat44<float>;
 using TrTransformf = TrTransform<float>;
 using TrsTransformf = TrsTransform<float>;
 

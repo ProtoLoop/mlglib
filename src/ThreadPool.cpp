@@ -1,6 +1,5 @@
 #include "ThreadPool.h"
 
-#include "AssertHelper.h"
 #include "Log.h"
 
 ////////// ThreadPool::Job

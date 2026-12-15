@@ -3,7 +3,10 @@
 #include "InplaceString.h"
 #include "SanitizerHelpers.h"
 
+#include <cstdlib>
 #include <mutex>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_messagebox.h>
 #include <span>
 #include <spdlog/sinks/dist_sink.h>
 #include <spdlog/sinks/msvc_sink.h>
@@ -11,6 +14,19 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 #include <string_view>
+
+#if defined(_WIN32)
+#define NOMINMAX
+#include <Windows.h>
+#elif defined(__linux__)
+#include <fstream>
+#include <sstream>
+#include <string>
+#elif defined(__APPLE__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -156,6 +172,23 @@ GetLogger(const std::string_view name)
 
     return logger;
 }
+
+/// Returns the relative path of the given file path, stripping the parent directories.
+std::string_view
+GetRelativePath(const char* path)
+{
+    std::string_view relativePath{ path };
+    const size_t filenameSeparator = relativePath.find_last_of("/\\");
+    if(filenameSeparator != std::string_view::npos && filenameSeparator > 0)
+    {
+        const size_t parentSeparator = relativePath.find_last_of("/\\", filenameSeparator - 1);
+        if(parentSeparator != std::string_view::npos)
+        {
+            relativePath.remove_prefix(parentSeparator + 1);
+        }
+    }
+    return relativePath;
+}
 } // namespace
 
 Log::Logger::Logger(const std::string_view name)
@@ -192,10 +225,11 @@ Log::Logger::Log(
     if(Level::Error == level)
     {
         // For errors include the source location in the log message.
+        const std::string_view relativeFile = GetRelativePath(srcLoc.file_name());
         const std::string_view formattedMsg = FormatToBuffer(buffer,
             "[{}] {}({}): {} - {}",
             logPrefix,
-            srcLoc.file_name(),
+            relativeFile,
             srcLoc.line(),
             srcLoc.function_name(),
             message);
@@ -204,8 +238,7 @@ Log::Logger::Log(
     }
     else
     {
-        const std::string_view formattedMsg =
-            FormatToBuffer(buffer, "[{}] {}", logPrefix, message);
+        const std::string_view formattedMsg = FormatToBuffer(buffer, "[{}] {}", logPrefix, message);
 
         LogImpl(level, formattedMsg);
     }
@@ -232,12 +265,6 @@ Log::Logger::LogImpl(const Level level, const std::string_view message)
             m_Logger->error(message);
             break;
     }
-}
-
-void
-Log::LogAssert(const std::source_location& srcLoc, const std::string_view message)
-{
-    GetAssertLogger().Log(Log::Level::Error, srcLoc, message);
 }
 
 void
@@ -324,4 +351,127 @@ Log::PopPrefix()
             threadLogState.ShouldRebuildPrefix = true;
         }
     }
+}
+
+bool
+Log::IsDebuggerAttached()
+{
+#if defined(_WIN32)
+    return IsDebuggerPresent() != 0;
+
+#elif defined(__linux__)
+    std::ifstream status{ "/proc/self/status" };
+    if(!status)
+    {
+        return false;
+    }
+
+    std::string line;
+    while(std::getline(status, line))
+    {
+        if(line.compare(0, 10, "TracerPid:") == 0)
+        {
+            int tracer_pid = 0;
+            std::istringstream{ line.substr(10) } >> tracer_pid;
+            return tracer_pid != 0;
+        }
+    }
+    return false;
+
+#elif defined(__APPLE__)
+    int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid() };
+    kinfo_proc info{};
+    size_t size = sizeof(info);
+
+    if(sysctl(&mib[0], 4, &info, &size, nullptr, 0) == -1)
+    {
+        return false;
+    }
+
+    const bool is_traced = (info.kp_proc.p_flag & P_TRACED) != 0;
+    return is_traced;
+
+#else
+    return false;
+#endif
+}
+
+bool
+Log::ShowAssertDialog(const char* message)
+{
+    const SDL_MessageBoxButtonData buttons[] //
+        {
+            {
+                .flags = SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT
+                    | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,
+                .buttonID = 0,
+                .text = "Continue",
+            },
+            {
+                .flags = 0,
+                .buttonID = 1,
+                .text = "Break",
+            },
+        };
+
+    const SDL_MessageBoxData dialog //
+        {
+            .flags = SDL_MESSAGEBOX_ERROR,
+            .window = nullptr,
+            .title = "Assertion failed",
+            .message = message,
+            .numbuttons = IsDebuggerAttached() ? 2 : 1,
+            .buttons = &buttons[0],
+            .colorScheme = nullptr,
+        };
+
+    int selected = -1;
+    if(!SDL_ShowMessageBox(&dialog, &selected))
+    {
+        return true;
+    }
+
+    return selected == 1;
+}
+
+bool
+Log::LogAssert(const char* expr, const std::source_location& srcLoc, std::string_view message)
+{
+    char buffer[kMaxSizeofFormatBuffer];
+    const auto result = fmt::format_to_n(&buffer[0],
+        sizeof(buffer) - 1,
+        "Assertion failed: {} : {}",
+        expr,
+        message);
+
+    const size_t length = result.size < sizeof(buffer) ? result.size : sizeof(buffer) - 1;
+    buffer[length] = '\0';
+
+    GetAssertLogger().Log(Log::Level::Error, srcLoc, std::string_view(&buffer[0], length));
+
+    // Let the macro attempt a debugger break on worker threads or when a debugger is attached.
+    if(!SDL_IsMainThread() || IsDebuggerAttached())
+    {
+        return true;
+    }
+
+    const std::string_view relativeFile = GetRelativePath(srcLoc.file_name());
+    const auto result2 = fmt::format_to_n(&buffer[0],
+        sizeof(buffer) - 1,
+        "Assertion failed: {} : {} ({}:{})",
+        expr,
+        message,
+        relativeFile,
+        srcLoc.line());
+
+    const size_t length2 = result2.size < sizeof(buffer) ? result2.size : sizeof(buffer) - 1;
+    buffer[length2] = '\0';
+
+    return ShowAssertDialog(&buffer[0]);
+}
+
+void
+Log::Abort()
+{
+    std::abort();
 }

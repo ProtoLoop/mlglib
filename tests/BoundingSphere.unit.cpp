@@ -82,7 +82,7 @@ TEST(BoundingSphere, MultiplyByMat44_TransformsCenterAndKeepsRadius)
     trs.R = Qz * Qy * Qx;  // Compose rotations: apply Rx, then Ry, then Rz
     trs.S = glm::vec3(1.0f, 1.0f, 1.0f);
     trs.T = glm::vec3(4.0f, -5.0f, 6.0f);
-    const Mat44f transform = trs.ToMatrix();
+    const glm::mat4x4 transform = trs.ToMatrix();
 
     const BoundingSphere transformed = transform * sphere;
 

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "AssertHelper.h"
 #include "BoundingVolumes.h"
 #include "Color.h"
 #include "CoopTask.h"

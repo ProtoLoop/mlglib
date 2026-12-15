@@ -43,9 +43,9 @@ public:
     Frustum Transform(const TrTransformf& transform) const;
 
     /// Transform the frustum into the space defined by the transform matrix.
-    Frustum Transform(const Mat44f& transform) const;
+    Frustum Transform(const glm::mat4x4& transform) const;
 
-    Mat44f GetMatrix() const { return m_Matrix; }
+    glm::mat4x4 GetMatrix() const { return m_Matrix; }
 
     /// Check if the given bounding sphere is inside, outside, or intersects the frustum.
     /// The bounding sphere must be in the same space as the frustum.
@@ -87,7 +87,7 @@ private:
         const glm::vec4& bottom,
         const glm::vec4& near,
         const glm::vec4& far,
-        const Mat44f& matrix,
+        const glm::mat4x4& matrix,
         const std::array<glm::vec3, kNumCorners>& corners)
         : m_Planes{ left, right, top, bottom, near, far },
           m_Matrix(matrix),
@@ -97,6 +97,6 @@ private:
 
     glm::vec4 m_Planes[kNumPlanes]{};
 
-    Mat44f m_Matrix{ 1 };
+    glm::mat4x4 m_Matrix{ 1 };
     std::array<glm::vec3, kNumCorners> m_Corners{};
 };

@@ -1,6 +1,5 @@
 #pragma once
-
-#include "AssertHelper.h"
+#include "Log.h"
 
 #include <cstddef>
 #include <iterator>

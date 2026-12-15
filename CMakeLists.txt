@@ -351,7 +351,6 @@ add_custom_target(copy_sponza
 # Library: mlglib
 # ============================================================
 set(MLGLIB_SOURCES
-  src/AssertHelper.cpp
   src/BindGroupHelper.cpp
   src/BoundingVolumes.cpp
   src/cgltf.cpp
@@ -391,7 +390,6 @@ set(MLGLIB_SOURCES
 )
 
 set(MLGLIB_HEADERS
-  src/AssertHelper.h
   src/BindGroupHelper.h
   src/BoundingVolumes.h
   src/Containers.h
@@ -560,7 +558,6 @@ add_executable(Tests
   "tests/FilePath.unit.cpp"
   "tests/InplaceString.unit.cpp"
   "tests/inlist.unit.cpp"
-  "tests/Mat44.unit.cpp"
   "tests/Quat.unit.cpp"
   "tests/Radians.unit.cpp"
   "tests/ShapeDefs.unit.cpp"

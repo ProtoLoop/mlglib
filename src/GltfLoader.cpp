@@ -1,4 +1,3 @@
-#include <glm/geometric.hpp>
 #define _CRT_SECURE_NO_WARNINGS // NOLINT(bugprone-reserved-identifier)
 #define NOMINMAX
 
@@ -12,6 +11,7 @@
 #include "Vertex.h"
 
 #include <cgltf.h>
+#include <glm/gtc/type_ptr.hpp>
 #include <unordered_map>
 #include <vector>
 
@@ -470,18 +470,18 @@ CollectModels(const std::span<CgltfMeshData> gltfMeshes)
 }
 
 void
-ConvertRHtoLH(Mat44f& M)
+ConvertRHtoLH(glm::mat4x4& M)
 {
     // negate X components of Y and Z basis vectors
-    M.m[1].x = -M.m[1].x;
-    M.m[2].x = -M.m[2].x;
+    M[1].x = -M[1].x;
+    M[2].x = -M[2].x;
 
     // negate Y,Z components of X basis vector
-    M.m[0].y = -M.m[0].y;
-    M.m[0].z = -M.m[0].z;
+    M[0].y = -M[0].y;
+    M[0].z = -M[0].z;
 
     // negate translation X
-    M.m[3].x = -M.m[3].x;
+    M[3].x = -M[3].x;
 }
 
 bool
@@ -506,13 +506,14 @@ CollectNode(
 
     if(srcNode.has_matrix)
     {
-        Mat44f m(srcNode.matrix);
+        glm::mat4x4 m = glm::make_mat4(&srcNode.matrix[0]);
         ConvertRHtoLH(m);
-        nodeTransform = TrsTransformf::FromMatrix(m);
+        MLG_TRY_ASSIGN(nodeTransform, TrsTransformf::FromMatrix(m));
     }
     else
     {
-        nodeTransform.T = glm::vec3(srcNode.translation[0], srcNode.translation[1], srcNode.translation[2]);
+        nodeTransform.T =
+            glm::vec3(srcNode.translation[0], srcNode.translation[1], srcNode.translation[2]);
         nodeTransform.R = UnitQuatf(srcNode.rotation);
         nodeTransform.S = glm::vec3(srcNode.scale[0], srcNode.scale[1], srcNode.scale[2]);
 

@@ -21,7 +21,7 @@ TrTransformf GetWsTransform(const SceneNode& camera)
         rotation = node->GetTransform().R * rotation;
     }
 
-    const Mat44f& world = camera.GetWsMatrix();
+    const glm::mat4x4& world = camera.GetWsMatrix();
 
     return TrTransformf//
     {

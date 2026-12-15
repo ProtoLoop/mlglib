@@ -1,13 +1,15 @@
 #pragma once
 
 #include "Color.h"
-#include "VecMath.h"
+
+#include <glm/mat4x4.hpp>
 
 namespace ShaderInterop
 {
 constexpr size_t kSizeofVec2 = 8;
 constexpr size_t kSizeofVec3 = 12;
 constexpr size_t kSizeofVec4 = 16;
+constexpr size_t kSizeofMat4x4 = 4 * kSizeofVec4;
 
 static_assert(std::is_floating_point_v<RgbaColorf::ValueType>,
     "RgbaColorf must use a floating-point type");
@@ -25,6 +27,10 @@ static_assert(sizeof(glm::vec3) == kSizeofVec3,
 static_assert(std::is_floating_point_v<glm::vec2::value_type>, "vec2 must use a floating-point type");
 static_assert(sizeof(glm::vec2) == kSizeofVec2,
     "vec2 must be 8 bytes to ensure proper alignment in uniform/storage buffers");
+
+static_assert(std::is_floating_point_v<glm::mat4x4::value_type>, "mat4x4 must use a floating-point type");
+static_assert(sizeof(glm::mat4x4) == kSizeofMat4x4,
+    "mat4x4 must be 64 bytes to ensure proper alignment in uniform/storage buffers");
 
 constexpr size_t kVec4Alignment = 16;
 
@@ -56,12 +62,12 @@ struct MaterialConstants
 
 struct WorldTransform
 {
-    Mat44f Transform;
+    glm::mat4x4 Transform;
 };
 
 struct ClipSpaceTransform
 {
-    Mat44f Transform;
+    glm::mat4x4 Transform;
 };
 
 struct MeshInstanceParams
@@ -71,9 +77,9 @@ struct MeshInstanceParams
 
 struct ViewProj
 {
-    Mat44f View;
-    Mat44f Projection;
-    Mat44f ViewProj;
+    glm::mat4x4 View;
+    glm::mat4x4 Projection;
+    glm::mat4x4 ViewProj;
 };
 
 struct alignas(kVec4Alignment) PointLight

@@ -1,5 +1,4 @@
 #include "ShapeDefs.h"
-#include "AssertHelper.h"
 
 #include <algorithm>
 #include <cmath>

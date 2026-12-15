@@ -2,9 +2,14 @@
 
 #include <cstdint>
 #include <memory>
+#include <SDL3/SDL_assert.h>
 #include <source_location>
 #include <spdlog/fmt/fmt.h>
 #include <string_view>
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
 
 /// Define MLG_LOGGER_NAME before including this header to create a logger with a specific name.
 /// Otherwise the default logger is used.
@@ -97,8 +102,6 @@ public:
         std::shared_ptr<spdlog::logger> m_Logger;
     };
 
-    static void LogAssert(const std::source_location& srcLoc, const std::string_view message);
-
     /// Sets the global log level.
     static void SetLevel(const Level level);
 
@@ -114,6 +117,34 @@ public:
     static void PushPrefix(const std::string_view message);
 
     static void PopPrefix();
+
+    /// Platform-specific check if a debugger is attached.
+    static bool IsDebuggerAttached();
+
+    static bool ShowAssertDialog(const char* message);
+
+    static bool LogAssert(
+        const char* expr, const std::source_location& srcLoc, std::string_view message);
+
+    static bool LogAssert(const char* expr, const std::source_location& srcLoc)
+    {
+        return LogAssert(expr, srcLoc, std::string_view{});
+    }
+
+    template<typename... Args>
+    static bool LogAssert(const char* expr,
+        const std::source_location& srcLoc,
+        fmt::format_string<Args...> format,
+        Args&&... args)
+    {
+        char buffer[kMaxSizeofFormatBuffer];
+        const std::string_view message =
+            FormatToBuffer(buffer, format, std::forward<Args>(args)...);
+
+            return LogAssert(expr, srcLoc, message);
+    }
+
+    [[noreturn]] static void Abort();
 };
 
 namespace mlg
@@ -180,3 +211,48 @@ MLG_LocalLogger()
 #define MLG_INFO(...) MLG_LocalLogger().Log(Log::Level::Info, std::source_location::current()__VA_OPT__(, ) __VA_ARGS__)
 #define MLG_WARN(...) MLG_LocalLogger().Log(Log::Level::Warn, std::source_location::current()__VA_OPT__(, ) __VA_ARGS__)
 #define MLG_ERROR(...) MLG_LocalLogger().Log(Log::Level::Error, std::source_location::current()__VA_OPT__(, ) __VA_ARGS__)
+
+// MLG_VERIFY is like MLG_ASSERT except that it can be used in boolean expressions.
+//
+// For ex.
+//
+// if(MLG_VERIFY(nullptr != p))...
+//
+// Or
+//
+// return MLG_VERIFY(x > y) ? x : -1;
+
+#ifdef __EMSCRIPTEN__
+#define MLG_DEBUG_BREAK void(emscripten_debugger())
+#else
+#define MLG_DEBUG_BREAK void(Log::IsDebuggerAttached() && (SDL_TriggerBreakpoint(), true))
+#endif
+
+#ifndef NDEBUG
+#define MLG_VERIFY(expr, ...)                                                                      \
+    (static_cast<bool>(expr)                                                                       \
+        || (Log::LogAssert(#expr, std::source_location::current() __VA_OPT__(, ) __VA_ARGS__)      \
+                ? (MLG_DEBUG_BREAK, false)                                                         \
+                : false))
+
+#define MLG_ASSERT_ONLY(stmt) stmt
+#define MLG_ASSERT(expr, ...) void(MLG_VERIFY(expr __VA_OPT__(, ) __VA_ARGS__))
+#else
+#define MLG_VERIFY(expr, ...) static_cast<bool>(expr)
+
+#define MLG_ASSERT_ONLY(stmt)
+#define MLG_ASSERT(expr, ...) ((void)0)
+#endif
+
+// Like MLG_CHECK except if the condition is true the program will abort.
+// Used to check for invariants that if violated result in undefined behavior.
+// I.e. things that have no chance of recovery, and which cannot return an error
+// to callers, e.g. constructors.
+#define MLG_ABORTIF(expr, ...)                                                                     \
+    while(static_cast<bool>(expr))                                                                 \
+    {                                                                                              \
+        Log::LogAssert(#expr, std::source_location::current() __VA_OPT__(, ) __VA_ARGS__);         \
+        Log::Abort();                                                                              \
+    }
+
+#define MLG_ABORT(...) MLG_ABORTIF(true, __VA_ARGS__)

@@ -26,7 +26,7 @@ public:
         return result;
     }
 
-    friend BoundingBox operator*(const Mat44f& transform, const BoundingBox& a) noexcept
+    friend BoundingBox operator*(const glm::mat4x4& transform, const BoundingBox& a) noexcept
     {
         const glm::vec4 center4 = transform * glm::vec4(a.m_Center, 1.0f);
         BoundingBox result = a;
@@ -89,7 +89,7 @@ public:
         return result;
     }
 
-    friend BoundingSphere operator*(const Mat44f& transform, const BoundingSphere& a) noexcept
+    friend BoundingSphere operator*(const glm::mat4x4& transform, const BoundingSphere& a) noexcept
     {
         const glm::vec4 center4 = transform * glm::vec4(a.m_Center, 1.0f);
         BoundingSphere result = a;

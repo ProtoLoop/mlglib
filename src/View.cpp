@@ -366,7 +366,7 @@ View::CullMeshes(const TrTransformf& wsCameraXForm, const Frustum& frustum)
 
     for(const ModelNode& modelNode : m_Scene->GetAllModelNodes())
     {
-        const Mat44f& wsMatrix = modelNode.GetWsMatrix();
+        const glm::mat4x4& wsMatrix = modelNode.GetWsMatrix();
         const BoundingSphere wsModelBounds = wsMatrix * modelNode.GetLocalSpaceBoundingSphere();
         const Frustum::ContainsResult containsResult = wsFrustum.Contains(wsModelBounds);
 
@@ -502,7 +502,7 @@ View::RenderShadowPass(const TrTransformf& cameraWsXForm,
     // Compute the matrix that transforms from camera space to light space. Only use the rotation
     // part of the light's world-space transform - translation doesn't matter for directional
     // lights.
-    const Mat44f m = lightWsXForm.R.Inverse().ToMatrix() * cameraWsXForm.ToMatrix();
+    const glm::mat4x4 m = lightWsXForm.R.Inverse().ToMatrix() * cameraWsXForm.ToMatrix();
 
     // Transform the camera frustum corners into light space.
     const std::array<glm::vec3, std::size(corners)> lightSpaceCorners = //
@@ -585,8 +585,8 @@ View::TransformNodes(const wgpu::CommandEncoder& cmdEncoder,
     const Frustum& frustum,
     GpuViewProjBuffer& viewProjBuffer)
 {
-    const Mat44f view = wsCameraXForm.Inverse().ToMatrix();
-    const Mat44f proj = frustum.GetMatrix();
+    const glm::mat4x4 view = wsCameraXForm.Inverse().ToMatrix();
+    const glm::mat4x4 proj = frustum.GetMatrix();
     const ShaderInterop::ViewProj viewProj //
         {
             .View = view,

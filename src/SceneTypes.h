@@ -365,11 +365,11 @@ public:
 
     /// Returns the local space transformation matrix of the node.
     /// This does not include any parent transforms.
-    Mat44f GetLsMatrix() const { return m_LocalTransform.ToMatrix(); }
+    glm::mat4x4 GetLsMatrix() const { return m_LocalTransform.ToMatrix(); }
 
     /// Returns the world space transformation matrix of the node.
     /// This includes all parent transforms.
-    const Mat44f& GetWsMatrix() const { return m_WsMatrix; }
+    const glm::mat4x4& GetWsMatrix() const { return m_WsMatrix; }
 
     /// Returns the parent of the node, or nullptr if it has no parent.
     const SceneNode* GetParent() const { return m_Parent; }
@@ -379,7 +379,7 @@ private:
 
     std::string_view m_Name;
     TrsTransformf m_LocalTransform;
-    Mat44f m_WsMatrix{ 1 };
+    glm::mat4x4 m_WsMatrix{ 1 };
     const SceneNode* m_Parent{ nullptr };
     std::span<SceneNode> m_Children;
 };
@@ -455,7 +455,7 @@ public:
 
     std::string_view GetName() const { return m_Node->GetName(); }
 
-    const Mat44f& GetWsMatrix() const { return m_Node->GetWsMatrix(); }
+    const glm::mat4x4& GetWsMatrix() const { return m_Node->GetWsMatrix(); }
 
     const BoundingSphere& GetLocalSpaceBoundingSphere() const { return m_LocalSpaceBoundingSphere; }
 

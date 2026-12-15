@@ -1,6 +1,5 @@
 #pragma once
 
-#include "AssertHelper.h"
 #include "InplaceString.h"
 
 #include <algorithm>

@@ -81,7 +81,7 @@ WorldFromScreenPoint(const Frustum& localFrustum,
     const uint32_t screenHeight)
 {
     const glm::vec2 ndc = ScreenToNdcForTest(screenPos, screenWidth, screenHeight);
-    const Mat44f invViewProj = cameraXform.ToMatrix() * localFrustum.GetMatrix().Inverse();
+    const glm::mat4x4 invViewProj = cameraXform.ToMatrix() * glm::inverse(localFrustum.GetMatrix());
     const glm::vec4 world = invViewProj * glm::vec4(ndc, ndcDepth, 1.0f);
     return glm::vec3(world) / world.w;
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AssertHelper.h"
+#include "Log.h"
 
 #include <expected>
 #include <functional>
@@ -143,8 +143,19 @@ private:
     Storage m_Value{ Error };
 };
 
-#define MLG_CHECK(expr, ...)                                                                        \
+#define MLG_CHECK(expr, ...)                                                                       \
     while(!MLG_VERIFY(expr __VA_OPT__(, ) __VA_ARGS__))                                            \
     {                                                                                              \
         return Result<>::Error;                                                                    \
     }
+
+#define MLG_TRY_CAT_1(a, b) a##b
+#define MLG_TRY_CAT(a, b) MLG_TRY_CAT_1(a, b)
+
+#define MLG_TRY_ASSIGN(decl, expr, ...)                                                            \
+    auto MLG_TRY_CAT(name, __LINE__) = (expr);                                                     \
+    if(!MLG_VERIFY(MLG_TRY_CAT(name, __LINE__) __VA_OPT__(, ) __VA_ARGS__))                       \
+    {                                                                                              \
+        return Result<>::Error;                                                                    \
+    }                                                                                              \
+    decl = std::move(*MLG_TRY_CAT(name, __LINE__));

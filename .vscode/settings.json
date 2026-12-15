@@ -7,6 +7,7 @@
     "cmake.copyCompileCommands": "${workspaceFolder}/build/compile_commands.json",
     "C_Cpp.intelliSenseEngine": "disabled",
     "C_Cpp.errorSquiggles": "disabled",
+    "testMate.cpp.debug.configTemplate": "extensionOnly",
     "clangd.arguments": [
         // Nix's clangd wrapper injects incompatible headers into native macOS builds
         // unless --query-driver is present. Any driver value disables that injection.

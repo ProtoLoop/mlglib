@@ -182,11 +182,11 @@ TEST(UnitQuatf, InverseRotateVector)
 
     const glm::vec3 v(1.0f, 0.0f, 0.0f);
 
-    const Mat44f invMat1 = q.Inverse().ToMatrix();
-    const Mat44f invMat2 = q.ToMatrix().InverseAffine();
+    const glm::mat4x4 invMat1 = q.Inverse().ToMatrix();
+    const glm::mat4x4 invMat2 = glm::inverse(q.ToMatrix());
 
-    const glm::vec4 r1 = invMat1 * v;
-    const glm::vec4 r2 = invMat2 * v;
+    const glm::vec4 r1 = invMat1 * glm::vec4{v, 1};
+    const glm::vec4 r2 = invMat2 * glm::vec4{v, 1};
 
     EXPECT_NEAR(r1.x, 0.0f, EPS);
     EXPECT_NEAR(r1.y, -1.0f, EPS);
