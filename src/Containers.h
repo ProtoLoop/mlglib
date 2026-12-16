@@ -2,13 +2,10 @@
 
 #include "Log.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <memory>
-#include <new>
-#include <span>
-#include <vector>
-
-// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
 /// A contiguous container whose capacity is chosen either at construction or at compile time and
 /// never grows.
@@ -20,17 +17,17 @@
 ///
 /// Inserting beyond capacity aborts.
 ///
-/// For InplaceVector, the capacity is fixed at compile time.
+/// For InlineVector, the capacity is fixed at compile time.
 /// For BoundedVector, the capacity is determined at runtime.
 ///
-/// InplaceVector
+/// InlineVector
 /// =============
-/// InplaceVector's storage is in-place and its capacity is fixed at compile time.
+/// InlineVector's storage is in-place and its capacity is fixed at compile time.
 ///
 /// For move ctor and move assignment elements are moved individually rather than
 /// transferring ownership of storage.
 ///
-/// WARNING: After moving an InplaceVector any pointers to the moved-from elements
+/// WARNING: After moving an InlineVector any pointers to the moved-from elements
 /// will not be updated to point to the new location of the elements.
 ///
 /// The moved-from storage is still in place so any pointers to it remain valid, but they point to
@@ -41,7 +38,7 @@
 /// location of the elements. If the moved-from container is destroyed those pointers will become
 /// dangling.
 ///
-/// It is best practice to avoid storing pointers to elements in an InplaceVector.
+/// It is best practice to avoid storing pointers to elements in an InlineVector.
 /// Store indices instead of raw pointers.
 ///
 /// BoundedVector
@@ -51,179 +48,91 @@
 /// For move ctor and move assignment the underlying storage is transferred rather than moving
 /// individual elements.
 ///
-/// Later operations on the moved-from object will reallocate its storage.
+/// The moved-from object has its storage set to nullptr, size set to 0, and capacity set to 0.
 ///
-
-namespace detail
+template<typename T, typename Allocator = std::allocator<T>>
+class BoundedVector
 {
-template<typename T, size_t N = 0>
-class BoundedVectorImpl
-{
-    static_assert(sizeof(T) >= 1, "Element size must be greater than zero");
-    static_assert(sizeof(T) <= std::vector<std::byte>().max_size(), "Element size too large");
-
-    static constexpr size_t kMaxCapacity = std::vector<std::byte>().max_size() / sizeof(T);
-
-    static_assert(N <= kMaxCapacity, "Capacity exceeds maximum allowed size");
-
-    static constexpr bool kIsInPlace = (N > 0);
-
 public:
-    using value_type = T;
     using size_type = size_t;
-    using reference = value_type&;
-    using const_reference = const value_type&;
-    using pointer = value_type*;
-    using const_pointer = const value_type*;
-    using iterator = pointer;
-    using const_iterator = const_pointer;
+    using value_type = T;
+    using reference = T&;
+    using const_reference = const T&;
+    using pointer = T*;
+    using const_pointer = const T*;
+    using iterator = T*;
+    using const_iterator = const T*;
     using reverse_iterator = std::reverse_iterator<iterator>;
     using const_reverse_iterator = std::reverse_iterator<const_iterator>;
-    using difference_type = std::ptrdiff_t;
 
-    // When N==0, the default constructor is deleted - must call the size constructor.
-    BoundedVectorImpl() requires(!kIsInPlace) = delete;
+    BoundedVector() = default;
 
-    // Default ctor when kIsInPlace is true.
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init, readability-redundant-parentheses)
-    BoundedVectorImpl() requires(kIsInPlace)
-        : m_Capacity(N),
-          m_Begin(StorageAsT()),
-          m_End(StorageAsT())
+    explicit BoundedVector(const size_t capacity)
+        : m_Capacity(capacity)
     {
+        EnsureCapacity();
     }
 
-    // Sized ctor for dynamically sized storage when !kIsInPlace.
-    explicit BoundedVectorImpl(const size_type capacity)
-        requires(!kIsInPlace)
-        : m_Storage(nullptr),
-          m_Capacity(capacity),
-          m_Begin(StorageAsT()),
-          m_End(StorageAsT())
+    BoundedVector(const size_t capacity, const Allocator& allocator)
+        : m_Allocator(allocator),
+          m_Capacity(capacity)
     {
-        MLG_ABORTIF(capacity > max_size(), "Size exceeds maximum allowed size");
-
-        // No storage is allocated yet. It will be allocated on demand when elements are added.
+        EnsureCapacity();
     }
 
-    ~BoundedVectorImpl() { Destruct(); }
+    ~BoundedVector() { Destroy(); }
 
-    // Non-copyable for now.
-    BoundedVectorImpl(const BoundedVectorImpl&) = delete;
-    BoundedVectorImpl& operator=(const BoundedVectorImpl&) = delete;
+    BoundedVector(const BoundedVector&) = delete;
 
-    // Custom move ctor when !kIsInPlace, because the storage is dynamically allocated.
-    BoundedVectorImpl(BoundedVectorImpl&& other) noexcept
-        requires(!kIsInPlace)
-        : m_Storage(other.m_Storage),
-          m_Capacity(other.m_Capacity),
-          m_Begin(other.m_Begin),
-          m_End(other.m_End)
+    BoundedVector& operator=(const BoundedVector&) = delete;
+
+    BoundedVector(BoundedVector&& other) noexcept
+        : m_Allocator(std::move(other.m_Allocator)),
+          m_Storage(other.m_Storage),
+          m_Size(other.m_Size),
+          m_Capacity(other.m_Capacity)
     {
-        // We stole the storage from the other vector.
-        // If an attempt is made to add items to the other
-        // vector, it will trigger a reallocation via EnsureCapacity().
         other.m_Storage = nullptr;
-        other.m_Begin = other.m_End = other.StorageAsT();
+        other.m_Size = 0;
+        other.m_Capacity = 0;
     }
-    // Custom move assignment when !kIsInPlace, because the storage is dynamically allocated.
-    BoundedVectorImpl& operator=(BoundedVectorImpl&& other) noexcept
-        requires(!kIsInPlace)
+
+    BoundedVector& operator=(BoundedVector&& other) noexcept
     {
         if(this != &other)
         {
-            Destruct();
+            Destroy();
 
+            m_Allocator = std::move(other.m_Allocator);
             m_Storage = other.m_Storage;
+            m_Size = other.m_Size;
             m_Capacity = other.m_Capacity;
-            m_Begin = other.m_Begin;
-            m_End = other.m_End;
-
-            // We stole the storage from the other vector.
-            // If an attempt is made to add items to the other
-            // vector, it will trigger a reallocation via EnsureCapacity().
             other.m_Storage = nullptr;
-            other.m_Begin = other.m_End = other.StorageAsT();
+            other.m_Size = 0;
+            other.m_Capacity = 0;
         }
         return *this;
     }
 
-    // When kIsInPlace, move operations involve moving the elements within the fixed storage rather
-    // than transferring ownership of dynamically allocated storage.
-
-    // NOLINTBEGIN(readability-redundant-parentheses)
-    BoundedVectorImpl(BoundedVectorImpl&& other) requires(kIsInPlace)
-        : m_Capacity(N),
-          m_Begin(StorageAsT()),
-          m_End(m_Begin + other.size())
-    {
-        std::uninitialized_move(other.begin(), other.end(), m_Begin);
-    }
-
-    // NOLINTNEXTLINE(readability-magic-numbers) - clang-tidy raised a false positive here.
-    BoundedVectorImpl& operator=(BoundedVectorImpl&& other) requires(kIsInPlace)
-    {
-        if(this != &other)
-        {
-            // Destroy any elements that will not be overwritten by the move.
-            for(size_t i = other.size(); i < size(); ++i)
-            {
-                std::destroy_at(begin() + i);
-            }
-
-            // Move the elements that will be overwritten by the move.
-            const size_t minSize = std::min(size(), other.size());
-            for(size_t i = 0; i < minSize; ++i)
-            {
-                *(begin() + i) = std::move(*(other.begin() + i));
-            }
-
-            // Construct any new elements that exist in the other vector but not in this one.
-            for(size_t i = size(); i < other.size(); ++i)
-            {
-                // Use m_Begin here because begin() returns nullptr when the container is empty.
-                std::uninitialized_move(other.begin() + i, other.begin() + i + 1, m_Begin + i);
-            }
-
-            m_Begin = StorageAsT();
-            m_End = m_Begin + other.size();
-        }
-        return *this;
-    }
-    // NOLINTEND(readability-redundant-parentheses)
-
-    constexpr size_type max_size() const noexcept
-    {
-        return kMaxCapacity;
-    }
-
-    void push_back(const value_type& value)
+    void push_back(const T& value)
     {
         MLG_ABORTIF(size() >= capacity());
-        EnsureCapacity();
-
-        std::construct_at(m_End, value);
-        ++m_End;
+        allocator_traits::construct(m_Allocator, AsPointer(m_Size++), value);
     }
 
-    void push_back(value_type&& value)
+    void push_back(T&& value)
     {
         MLG_ABORTIF(size() >= capacity());
-        EnsureCapacity();
-
-        std::construct_at(m_End, std::move(value));
-        ++m_End;
+        allocator_traits::construct(m_Allocator, AsPointer(m_Size++), std::move(value));
     }
 
     template<typename... Args>
-    reference emplace_back(Args&&... args)
+    T& emplace_back(Args&&... args)
     {
         MLG_ABORTIF(size() >= capacity());
-        EnsureCapacity();
-
-        T* element = std::construct_at(m_End, std::forward<Args>(args)...);
-        ++m_End;
-        return *element;
+        T* ptr = AsPointer(m_Size++);
+        allocator_traits::construct(m_Allocator, ptr, std::forward<Args>(args)...);
+        return *ptr;
     }
 
     template<std::ranges::input_range R>
@@ -233,8 +142,302 @@ public:
         std::ranges::copy(std::forward<R>(range), std::back_inserter(*this));
     }
 
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     constexpr iterator erase(const_iterator position) { return erase(position, position + 1); }
 
+    // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    constexpr iterator erase(const_iterator first, const_iterator last)
+    {
+        MLG_ABORTIF(first < cbegin() || last > cend(), "Range out of bounds");
+        MLG_ABORTIF(first > last, "Invalid range");
+
+        if(first == last)
+        {
+            return begin() + (first - cbegin());
+        }
+
+        const auto offset = first - cbegin();
+        const auto count = last - first;
+
+        iterator destination = begin() + offset;
+        iterator newEnd = std::move(begin() + offset + count, end(), destination);
+
+        for(auto it = newEnd; it != end(); ++it)
+        {
+            allocator_traits::destroy(m_Allocator, it);
+        }
+
+        m_Size -= static_cast<size_t>(count);
+
+        return begin() + offset;
+    }
+    // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    
+    constexpr size_t capacity() const { return m_Capacity; }
+    constexpr size_t max_size() const { return m_Capacity; }
+    size_t size() const { return m_Size; }
+    bool empty() const { return size() == 0; }
+    bool full() const { return size() == capacity(); }
+    void clear()
+    {
+        for(T& t : *this)
+        {
+            allocator_traits::destroy(m_Allocator, &t);
+        }
+
+        m_Size = 0;
+    }
+    
+    void pop_back()
+    {
+        if(!empty())
+        {
+            allocator_traits::destroy(m_Allocator, AsPointer(--m_Size));
+        }
+    }
+
+    T& at(const size_t index)
+    {
+        MLG_ABORTIF(index >= size(), "Index out of bounds");
+        return *AsPointer(index);
+    }
+
+    const T& at(const size_t index) const
+    {
+        MLG_ABORTIF(index >= size(), "Index out of bounds");
+        return *AsPointer(index);
+    }
+
+    T& operator[](const size_t index)
+    {
+        MLG_ABORTIF(index >= size(), "Index out of bounds");
+        return *AsPointer(index);
+    }
+
+    const T& operator[](const size_t index) const
+    {
+        MLG_ABORTIF(index >= size(), "Index out of bounds");
+        return *AsPointer(index);
+    }
+
+    T& front()
+    {
+        MLG_ABORTIF(empty(), "Vector is empty");
+        return *AsPointer(0);
+    }
+
+    const T& front() const
+    {
+        MLG_ABORTIF(empty(), "Vector is empty");
+        return *AsPointer(0);
+    }
+
+    T& back()
+    {
+        MLG_ABORTIF(empty(), "Vector is empty");
+        return *AsPointer(size() - 1);
+    }
+
+    const T& back() const
+    {
+        MLG_ABORTIF(empty(), "Vector is empty");
+        return *AsPointer(size() - 1);
+    }
+
+    iterator begin() { return AsPointer(0); }
+    iterator end() { return AsPointer(size()); }
+    const_iterator begin() const { return AsPointer(0); }
+    const_iterator end() const { return AsPointer(size()); }
+    const_iterator cbegin() const { return AsPointer(0); }
+    const_iterator cend() const { return AsPointer(size()); }
+    reverse_iterator rbegin() { return reverse_iterator(end()); }
+    const_reverse_iterator rbegin() const { return const_reverse_iterator(end()); }
+    reverse_iterator rend() { return reverse_iterator(begin()); }
+    const_reverse_iterator rend() const { return const_reverse_iterator(begin()); }
+
+    const T* data() const { return m_Storage; }
+    T* data() { return m_Storage; }
+
+private:
+    using allocator_traits = std::allocator_traits<Allocator>;
+
+    void EnsureCapacity()
+    {
+        if(m_Capacity > 0 && !m_Storage)
+        {
+            m_Storage = allocator_traits::allocate(m_Allocator, m_Capacity);
+        }
+    }
+
+    void Destroy()
+    {
+        clear();
+        if(m_Storage)
+        {
+            allocator_traits::deallocate(m_Allocator, m_Storage, m_Capacity);
+            m_Storage = nullptr;
+            m_Capacity = 0;
+        }
+    }
+
+    T* AsPointer(const size_t index)
+    {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return &m_Storage[index];
+    }
+    const T* AsPointer(const size_t index) const
+    {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return &m_Storage[index];
+    }
+
+    Allocator m_Allocator{};
+
+    T* m_Storage{ nullptr };
+    size_t m_Size{ 0 };
+    size_t m_Capacity{ 0 };
+};
+
+
+template<typename T, size_t N>
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
+class InlineVector
+{
+public:
+    using size_type = size_t;
+    using value_type = T;
+    using reference = T&;
+    using const_reference = const T&;
+    using pointer = T*;
+    using const_pointer = const T*;
+    using iterator = T*;
+    using const_iterator = const T*;
+    using reverse_iterator = std::reverse_iterator<iterator>;
+    using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init, modernize-use-equals-default)
+    InlineVector() {}
+
+    ~InlineVector() { clear(); }
+
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
+    constexpr InlineVector(const InlineVector& other)
+    {
+        for(const T& t : other)
+        {
+            std::construct_at(AsPointer(m_Size++), t);
+        }
+    }
+
+    template<size_t M>
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
+    explicit constexpr InlineVector(const InlineVector<T, M>& other)
+    {
+        static_assert(M <= N, "Cannot construct InlineVector from a larger InlineVector");
+
+        for(const T& t : other)
+        {
+            std::construct_at(AsPointer(m_Size++), t);
+        }
+    }
+
+    InlineVector& operator=(const InlineVector& other)
+    {
+        if(this != &other)
+        {
+            clear();
+            for(const T& t : other)
+            {
+                std::construct_at(AsPointer(m_Size++), t);
+            }
+        }
+        return *this;
+    }
+
+    template<size_t M>
+    constexpr InlineVector& operator=(const InlineVector<T, M>& other)
+    {
+        static_assert(M <= N, "Cannot construct InlineVector from a larger InlineVector");
+
+        if constexpr(M == N)
+        {
+            // Can only check for self assignment when M==N, otherwise the types are different and
+            // self assignment is not possible.
+            if(this != &other)
+            {
+                clear();
+                for(const T& t : other)
+                {
+                    std::construct_at(AsPointer(m_Size++), t);
+                }
+            }
+        }
+        else
+        {
+            clear();
+            for(const T& t : other)
+            {
+                std::construct_at(AsPointer(m_Size++), t);
+            }
+        }
+        return *this;
+    }
+
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
+    constexpr InlineVector(InlineVector&& other) noexcept
+    {
+        for(T& t : other)
+        {
+            std::construct_at(AsPointer(m_Size++), std::move(t));
+        }
+    }
+
+    constexpr InlineVector& operator=(InlineVector&& other) noexcept
+    {
+        if(this != &other)
+        {
+            clear();
+
+            for(T& t : other)
+            {
+                std::construct_at(AsPointer(m_Size++), std::move(t));
+            }
+        }
+        return *this;
+    }
+
+    void push_back(const T& value)
+    {
+        MLG_ABORTIF(m_Size >= N, "Exceeded InlineVector capacity");
+        std::construct_at(AsPointer(m_Size++), value);
+    }
+
+    void push_back(T&& value)
+    {
+        MLG_ABORTIF(m_Size >= N, "Exceeded InlineVector capacity");
+        std::construct_at(AsPointer(m_Size++), std::move(value));
+    }
+
+    template<typename... Args>
+    reference emplace_back(Args&&... args)
+    {
+        MLG_ABORTIF(m_Size >= N, "Exceeded InlineVector capacity");
+        T* ptr = AsPointer(m_Size++);
+        std::construct_at(ptr, std::forward<Args>(args)...);
+        return *ptr;
+    }
+
+    template<std::ranges::input_range R>
+        requires std::convertible_to<std::ranges::range_reference_t<R>, value_type>
+    constexpr void append_range(R&& range)
+    {
+        std::ranges::copy(std::forward<R>(range), std::back_inserter(*this));
+    }
+
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    constexpr iterator erase(const_iterator position) { return erase(position, position + 1); }
+
+    // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     constexpr iterator erase(const_iterator first, const_iterator last)
     {
         MLG_ABORTIF(first < cbegin() || last > cend(), "Range out of bounds");
@@ -252,147 +455,100 @@ public:
         iterator newEnd = std::move(begin() + offset + count, end(), destination);
 
         std::destroy(newEnd, end());
-        m_End = newEnd;
+        m_Size -= static_cast<size_t>(count);
 
         return begin() + offset;
     }
+    // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
-    size_type size() const noexcept { return static_cast<size_type>(m_End - m_Begin); }
-
-    bool empty() const noexcept { return size() == 0; }
-
-    size_type capacity() const noexcept { return m_Capacity; }
-
-    reference operator[](size_type index) noexcept
+    reference operator[](const size_t index)
     {
-        MLG_ABORTIF(index >= size(), "Index out of bounds");
-        return *(begin() + index);
+        MLG_ABORTIF(index >= m_Size, "Index out of bounds");
+        return *AsPointer(index);
     }
 
-    const_reference operator[](size_type index) const noexcept
+    const_reference operator[](const size_t index) const
     {
-        MLG_ABORTIF(index >= size(), "Index out of bounds");
-        return *(begin() + index);
+        MLG_ABORTIF(index >= m_Size, "Index out of bounds");
+        return *AsPointer(index);
     }
 
-    // NOLINTNEXTLINE(google-explicit-constructor)
-    operator std::span<T>() noexcept { return { begin(), end() }; }
-    
-    // NOLINTNEXTLINE(google-explicit-constructor)
-    operator std::span<const T>() const noexcept { return { begin(), end() }; }
-
-    iterator begin() noexcept { return m_End > m_Begin ? m_Begin : nullptr; }
-
-    const_iterator begin() const noexcept { return m_End > m_Begin ? m_Begin : nullptr; }
-
-    iterator end() noexcept { return m_End > m_Begin ? m_End : nullptr; }
-
-    const_iterator end() const noexcept { return m_End > m_Begin ? m_End : nullptr; }
-
-    const_iterator cbegin() const noexcept { return begin(); }
-
-    const_iterator cend() const noexcept { return end(); }
-
-    reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
-
-    const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
-
-    reverse_iterator rend() noexcept { return reverse_iterator(begin()); }
-
-    const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
-
-    value_type* data() noexcept { return begin(); }
-
-    const value_type* data() const noexcept { return begin(); }
-
-    value_type& front() noexcept
+    constexpr size_t capacity() const { return N; }
+    constexpr size_t max_size() const { return N; }
+    size_t size() const { return m_Size; }
+    bool empty() const { return m_Size == 0; }
+    bool full() const { return m_Size == N; }
+    void clear()
     {
-        MLG_ABORTIF(empty(), "Vector is empty");
-        return *begin();
+        for(T& t : *this)
+        {
+            std::destroy_at(&t);
+        }
+        m_Size = 0;
     }
 
-    const value_type& front() const noexcept
+    iterator begin() { return AsPointer(0); }
+    iterator end() { return AsPointer(m_Size); }
+    const_iterator begin() const { return AsPointer(0); }
+    const_iterator end() const { return AsPointer(m_Size); }
+    const_iterator cbegin() const { return AsPointer(0); }
+    const_iterator cend() const { return AsPointer(m_Size); }
+    reverse_iterator rbegin() { return reverse_iterator(end()); }
+    const_reverse_iterator rbegin() const { return const_reverse_iterator(end()); }
+    reverse_iterator rend() { return reverse_iterator(begin()); }
+    const_reverse_iterator rend() const { return const_reverse_iterator(begin()); }
+
+    pointer data() { return AsPointer(0); }
+    const_pointer data() const { return AsPointer(0); }
+
+    reference front()
     {
-        MLG_ABORTIF(empty(), "Vector is empty");
-        return *begin();
+        MLG_ABORTIF(empty(), "InlineVector is empty");
+        return *AsPointer(0);
     }
 
-    value_type& back() noexcept
+    const_reference front() const
     {
-        MLG_ABORTIF(empty(), "Vector is empty");
-        return *(end() - 1);
+        MLG_ABORTIF(empty(), "InlineVector is empty");
+        return *AsPointer(0);
     }
 
-    const value_type& back() const noexcept
+    reference back()
     {
-        MLG_ABORTIF(empty(), "Vector is empty");
-        return *(end() - 1);
+        MLG_ABORTIF(empty(), "InlineVector is empty");
+        return *AsPointer(m_Size - 1);
+    }
+
+    const_reference back() const
+    {
+        MLG_ABORTIF(empty(), "InlineVector is empty");
+        return *AsPointer(m_Size - 1);
+    }
+
+    void pop_back()
+    {
+        MLG_ABORTIF(empty(), "InlineVector is empty");
+        std::destroy_at(AsPointer(--m_Size));
     }
 
 private:
-    /// Ensures that the vector has enough capacity to store elements.
-    /// Allocates dynamic storage if !kIsInPlace and capacity is greater than 0.
-    void EnsureCapacity()
+    pointer AsPointer(const size_t index)
     {
-        if constexpr(!kIsInPlace)
-        {
-            if(!m_Storage && capacity() > 0)
-            {
-                void* p = ::operator new(capacity() * sizeof(T), std::align_val_t{ alignof(T) });
-
-                m_Storage = static_cast<std::byte*>(p);
-
-                m_Begin = m_End = StorageAsT();
-            }
-        }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        return reinterpret_cast<T*>(&m_Storage[(sizeof(T) * index)]);
     }
 
-    /// Destructs all elements.
-    /// Releases dynamic storage if !kIsInPlace.
-    /// Call by dtor and move assignment operator.
-    void Destruct()
+    const_pointer AsPointer(const size_t index) const
     {
-        std::destroy(begin(), end());
-
-        if constexpr(!kIsInPlace)
-        {
-            ::operator delete(m_Storage, std::align_val_t{ alignof(T) });
-            m_Storage = nullptr;
-        }
-
-        m_Begin = m_End = StorageAsT();
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        return reinterpret_cast<const T*>(&m_Storage[(sizeof(T) * index)]);
     }
 
-    constexpr T* StorageAsT() noexcept
+    union
     {
-        void* p = static_cast<void*>(m_Storage);
-        return static_cast<T*>(p);
-    }
-    constexpr const T* StorageAsT() const noexcept
-    {
-        const void* p = static_cast<const void*>(m_Storage);
-        return static_cast<const T*>(p);
-    }
+        alignas(alignof(T)) std::byte m_Storage[sizeof(T) * N];
+        T m_DebugElements[N];   // Only for viewing in the debugger.
+    };
 
-    // Storage for the elements. Dynamically allocated if !kIsInPlace, otherwise fixed-size array.
-    using Storage =
-        std::conditional_t<!kIsInPlace, std::byte*, std::byte[!kIsInPlace ? 1 : N * sizeof(T)]>;
-
-    alignas(kIsInPlace ? alignof(T) : alignof(std::byte*)) Storage m_Storage;
-
-    size_type m_Capacity{ N };
-    iterator m_Begin{ nullptr };
-    iterator m_End{ nullptr };
+    size_t m_Size{};
 };
-} // namespace detail
-
-// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-
-/// BoundedVector is a dynamically sized vector with heap-allocated storage.
-template<typename T>
-using BoundedVector = detail::BoundedVectorImpl<T, 0>;
-
-/// InplaceVector is a fixed-size vector with in-place storage.
-template<typename T, size_t N>
-    requires(N > 0)
-using InplaceVector = detail::BoundedVectorImpl<T, N>;

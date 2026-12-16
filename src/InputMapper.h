@@ -389,10 +389,10 @@ private:
     static constexpr size_t kMaxActionMappings = 128;
 
     // Sorted list of all action mappings.
-    InplaceVector<ActionMapping, kMaxActionMappings> m_SortedActionMappings;
+    InlineVector<ActionMapping, kMaxActionMappings> m_SortedActionMappings;
 
     // Current state of all registered actions, sorted in order of action IDs.
-    InplaceVector<ActionState, kMaxActionMappings> m_SortedActionStates;
+    InlineVector<ActionState, kMaxActionMappings> m_SortedActionStates;
 
     // Track button states for all keys and mouse buttons.  The index into the vector is the
     // scancode for keys and the button index for mouse buttons.

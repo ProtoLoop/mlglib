@@ -2,7 +2,6 @@
 
 #include "Containers.h"
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -53,20 +52,20 @@ void IgnoreBoundedVectorAssertionDialogs()
         nullptr);
 }
 
-static_assert(!std::is_default_constructible_v<BoundedVector<int>>);
+static_assert(std::is_default_constructible_v<BoundedVector<int>>);
 static_assert(!std::is_copy_constructible_v<BoundedVector<int>>);
 static_assert(!std::is_copy_assignable_v<BoundedVector<int>>);
 static_assert(std::is_nothrow_move_constructible_v<BoundedVector<BoundedVectorTrackedItem>>);
 static_assert(std::is_nothrow_move_assignable_v<BoundedVector<BoundedVectorTrackedItem>>);
 static_assert(std::is_same_v<decltype(std::declval<const BoundedVector<int>&>()[0]), const int&>);
 static_assert(std::is_same_v<decltype(std::declval<const BoundedVector<int>&>().data()), const int*>);
-static_assert(std::is_default_constructible_v<InplaceVector<int, 3>>);
-static_assert(!std::is_copy_constructible_v<InplaceVector<int, 3>>);
-static_assert(!std::is_copy_assignable_v<InplaceVector<int, 3>>);
+static_assert(std::is_default_constructible_v<InlineVector<int, 3>>);
+static_assert(std::is_copy_constructible_v<InlineVector<int, 3>>);
+static_assert(std::is_copy_assignable_v<InlineVector<int, 3>>);
 static_assert(
-    std::is_same_v<decltype(std::declval<const InplaceVector<int, 3>&>()[0]), const int&>);
+    std::is_same_v<decltype(std::declval<const InlineVector<int, 3>&>()[0]), const int&>);
 static_assert(
-    std::is_same_v<decltype(std::declval<const InplaceVector<int, 3>&>().data()), const int*>);
+    std::is_same_v<decltype(std::declval<const InlineVector<int, 3>&>().data()), const int*>);
 
 struct ContainerMoveCounts
 {
@@ -155,19 +154,16 @@ void
 CheckInplaceMoveAssignment(size_t destinationSize, size_t sourceSize)
 {
     ContainerMoveCounts counts;
-    const auto overlap = std::min(destinationSize, sourceSize);
-    const auto extra = sourceSize - overlap;
-    const auto excess = destinationSize - overlap;
-    const auto constructed = static_cast<int>(destinationSize + sourceSize + extra);
+    const auto constructed = static_cast<int>(destinationSize + (2 * sourceSize));
     {
-        InplaceVector<ContainerMoveAssignable, 3> destination;
+        InlineVector<ContainerMoveAssignable, 3> destination;
         for(size_t i = 0; i < destinationSize; ++i)
         {
             destination.emplace_back(counts, 10 + static_cast<int>(i));
         }
         const auto* destinationAddress = destination.data();
         {
-            InplaceVector<ContainerMoveAssignable, 3> source;
+            InlineVector<ContainerMoveAssignable, 3> source;
             for(size_t i = 0; i < sourceSize; ++i)
             {
                 source.emplace_back(counts, 40 + static_cast<int>(i));
@@ -177,24 +173,20 @@ CheckInplaceMoveAssignment(size_t destinationSize, size_t sourceSize)
             EXPECT_EQ(&result, &destination);
             ASSERT_EQ(destination.size(), sourceSize);
             EXPECT_EQ(destination.capacity(), 3u);
-            if(overlap > 0)
-            {
-                EXPECT_EQ(destination.data(), destinationAddress);
-            }
+            EXPECT_EQ(destination.data(), destinationAddress);
             if(sourceSize > 0)
             {
                 EXPECT_NE(destination.data(), sourceAddress);
             }
-            EXPECT_EQ(counts.Assigned, static_cast<int>(overlap));
-            EXPECT_EQ(counts.Moved, static_cast<int>(extra));
+            EXPECT_EQ(counts.Assigned, 0);
+            EXPECT_EQ(counts.Moved, static_cast<int>(sourceSize));
             EXPECT_EQ(counts.Constructed, constructed);
-            EXPECT_EQ(counts.Destroyed, static_cast<int>(excess));
+            EXPECT_EQ(counts.Destroyed, static_cast<int>(destinationSize));
             for(size_t i = 0; i < sourceSize; ++i)
             {
                 ASSERT_NE(destination[i].Value, nullptr);
                 EXPECT_EQ(*destination[i].Value, 40 + static_cast<int>(i));
-                EXPECT_EQ(destination[i].ValueBeforeAssignment,
-                    i < overlap ? 10 + static_cast<int>(i) : -1);
+                EXPECT_EQ(destination[i].ValueBeforeAssignment, -1);
             }
             // Inline assignment leaves the source elements alive but moved from.
             // NOLINTNEXTLINE(clang-analyzer-cplusplus.Move)
@@ -206,7 +198,7 @@ CheckInplaceMoveAssignment(size_t destinationSize, size_t sourceSize)
                 EXPECT_EQ(item.Value, nullptr);
             }
         }
-        EXPECT_EQ(counts.Destroyed, static_cast<int>(excess + sourceSize));
+        EXPECT_EQ(counts.Destroyed, static_cast<int>(destinationSize + sourceSize));
         for(size_t i = 0; i < sourceSize; ++i)
         {
             ASSERT_NE(destination[i].Value, nullptr);
@@ -508,7 +500,8 @@ TEST(BoundedVector, MoveConstructionTransfersStorageWithoutMovingElements)
             EXPECT_EQ(destination.front().Value, 42);
             EXPECT_TRUE(source.empty());
             // NOLINTNEXTLINE(clang-analyzer-cplusplus.Move)
-            EXPECT_EQ(source.capacity(), 3u);
+            EXPECT_EQ(source.capacity(), 0u);
+            EXPECT_EQ(source.data(), nullptr);
             EXPECT_EQ(source.begin(), source.end());
             EXPECT_EQ(counts.Constructed, 1);
             EXPECT_EQ(counts.Destroyed, 0);
@@ -537,7 +530,8 @@ TEST(BoundedVector, MoveAssignmentDestroysOldElementsAndTransfersStorage)
             EXPECT_EQ(destination.capacity(), 4u);
             EXPECT_TRUE(source.empty());
             // NOLINTNEXTLINE(clang-analyzer-cplusplus.Move)
-            EXPECT_EQ(source.capacity(), 4u);
+            EXPECT_EQ(source.capacity(), 0u);
+            EXPECT_EQ(source.data(), nullptr);
         }
         EXPECT_EQ(newCounts.Destroyed, 0);
         EXPECT_EQ(destination.front().Value, 42);
@@ -574,12 +568,13 @@ TEST(BoundedVector, EmptyAndMovedFromContainersCanBeMovedAndReassigned)
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.Move)
     BoundedVector<int> empty(std::move(source));
     EXPECT_TRUE(empty.empty());
-    EXPECT_EQ(empty.capacity(), 2u);
+    EXPECT_EQ(empty.capacity(), 0u);
     source = std::move(destination);
     EXPECT_EQ(source.front(), 42);
     source = std::move(empty);
     EXPECT_TRUE(source.empty());
-    EXPECT_EQ(source.capacity(), 2u);
+    EXPECT_EQ(source.capacity(), 0u);
+    EXPECT_EQ(source.data(), nullptr);
 }
 
 TEST(BoundedVector, RejectsInsertionBeyondCapacity)
@@ -685,24 +680,20 @@ TEST(BoundedVector, RejectsAccessToEmptyContainer)
         "");
 }
 
-TEST(BoundedVector, RejectsCapacityAboveMaxSize)
+TEST(BoundedVector, MaxSizeEqualsCapacity)
 {
-    using LargeItem = std::array<std::byte, 128>;
-    const BoundedVector<LargeItem> values(0);
-    const auto tooLarge = values.max_size() + 1;
-    EXPECT_DEATH_IF_SUPPORTED(
-        {
-            IgnoreBoundedVectorAssertionDialogs();
-            const BoundedVector<LargeItem> oversized(tooLarge);
-        },
-        "");
+    const BoundedVector<int> zeroCapacity(0);
+    EXPECT_EQ(zeroCapacity.max_size(), zeroCapacity.capacity());
+
+    const BoundedVector<int> nonzeroCapacity(3);
+    EXPECT_EQ(nonzeroCapacity.max_size(), nonzeroCapacity.capacity());
 }
 
 TEST(InplaceVector, StartsEmptyWithoutConstructingElements)
 {
     const BoundedVectorLifetimeCounts counts;
     {
-        InplaceVector<BoundedVectorTrackedItem, 3> values;
+        InlineVector<BoundedVectorTrackedItem, 3> values;
         EXPECT_TRUE(values.empty());
         EXPECT_EQ(values.size(), 0u);
         EXPECT_EQ(values.capacity(), 3u);
@@ -715,7 +706,7 @@ TEST(InplaceVector, StartsEmptyWithoutConstructingElements)
 
 TEST(InplaceVector, PushBackCopiesLvalue)
 {
-    InplaceVector<std::vector<int>, 1> values;
+    InlineVector<std::vector<int>, 1> values;
     std::vector<int> source{ 1, 2 };
     values.push_back(source);
     source[0] = 9;
@@ -726,7 +717,7 @@ TEST(InplaceVector, PushBackCopiesLvalue)
 
 TEST(InplaceVector, PushBackMovesRvalue)
 {
-    InplaceVector<std::unique_ptr<int>, 1> values;
+    InlineVector<std::unique_ptr<int>, 1> values;
     auto source = std::make_unique<int>(42);
     const int* address = source.get();
     values.push_back(std::move(source));
@@ -739,7 +730,7 @@ TEST(InplaceVector, PushBackMovesRvalue)
 TEST(InplaceVector, EmplaceSupportsImmovableElementsAndStableAddresses)
 {
     BoundedVectorLifetimeCounts counts;
-    InplaceVector<BoundedVectorTrackedItem, 3> values;
+    InlineVector<BoundedVectorTrackedItem, 3> values;
     auto& first = values.emplace_back(counts, 10);
     auto* address = &first;
     values.emplace_back(counts, 20);
@@ -758,7 +749,7 @@ TEST(InplaceVector, EmplaceSupportsImmovableElementsAndStableAddresses)
 
 TEST(InplaceVector, AccessorsAllowMutationAndConstReading)
 {
-    InplaceVector<int, 3> values;
+    InlineVector<int, 3> values;
     values.emplace_back(1);
     values.emplace_back(2);
     values.emplace_back(3);
@@ -774,7 +765,7 @@ TEST(InplaceVector, AccessorsAllowMutationAndConstReading)
 
 TEST(InplaceVector, IteratesForwardAndBackward)
 {
-    InplaceVector<int, 4> values;
+    InlineVector<int, 4> values;
     values.emplace_back(1);
     values.emplace_back(2);
     values.emplace_back(3);
@@ -797,7 +788,7 @@ TEST(InplaceVector, SupportsOverAlignedElements)
     {
         int Value;
     };
-    InplaceVector<Item, 2> values;
+    InlineVector<Item, 2> values;
     values.emplace_back(Item{ 10 });
     values.emplace_back(Item{ 20 });
     for(const auto& value : values)
@@ -813,7 +804,7 @@ TEST(InplaceVector, DestroysOnlyConstructedElements)
 {
     BoundedVectorLifetimeCounts counts;
     {
-        InplaceVector<BoundedVectorTrackedItem, 5> values;
+        InlineVector<BoundedVectorTrackedItem, 5> values;
         values.emplace_back(counts, 1);
         values.emplace_back(counts, 2);
         EXPECT_EQ(counts.Constructed, 2);
@@ -824,7 +815,7 @@ TEST(InplaceVector, DestroysOnlyConstructedElements)
 
 TEST(InplaceVector, RejectsInsertionBeyondCapacity)
 {
-    InplaceVector<int, 1> values;
+    InlineVector<int, 1> values;
     values.emplace_back(1);
     const int value = 2;
     EXPECT_DEATH_IF_SUPPORTED(
@@ -849,7 +840,7 @@ TEST(InplaceVector, RejectsInsertionBeyondCapacity)
 
 TEST(InplaceVector, RejectsIndexOutsideConstructedElements)
 {
-    InplaceVector<int, 3> values;
+    InlineVector<int, 3> values;
     values.emplace_back(1);
     const auto& constValues = values;
     EXPECT_DEATH_IF_SUPPORTED(
@@ -874,7 +865,7 @@ TEST(InplaceVector, RejectsIndexOutsideConstructedElements)
 
 TEST(InplaceVector, RejectsAccessToEmptyContainer)
 {
-    InplaceVector<int, 1> values;
+    InlineVector<int, 1> values;
     const auto& constValues = values;
     EXPECT_DEATH_IF_SUPPORTED(
         {
@@ -914,14 +905,17 @@ TEST(InplaceVector, RejectsAccessToEmptyContainer)
         "");
 }
 
-TEST(BoundedVector, MovedFromContainerCanAllocateIndependentStorage)
+TEST(BoundedVector, MovedFromContainerCanBeReassignedIndependentStorage)
 {
     BoundedVector<int> source(2);
     source.emplace_back(10);
     BoundedVector<int> destination(std::move(source));
-    // Inspecting and reusing the source is part of BoundedVector's move contract.
+    // Reassign storage before inserting into the zero-capacity moved-from container.
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.Move)
-    EXPECT_EQ(source.capacity(), 2u);
+    EXPECT_EQ(source.capacity(), 0u);
+    EXPECT_TRUE(source.empty());
+    EXPECT_EQ(source.data(), nullptr);
+    source = BoundedVector<int>(2);
     source.emplace_back(20);
     source.emplace_back(30);
     EXPECT_NE(source.data(), destination.data());
@@ -934,7 +928,10 @@ TEST(BoundedVector, MovedFromContainerCanAllocateIndependentStorage)
     BoundedVector<int> assigned(1);
     assigned = std::move(source);
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.Move)
-    EXPECT_EQ(source.capacity(), 2u);
+    EXPECT_EQ(source.capacity(), 0u);
+    EXPECT_TRUE(source.empty());
+    EXPECT_EQ(source.data(), nullptr);
+    source = BoundedVector<int>(2);
     source.emplace_back(40);
     source.emplace_back(50);
     EXPECT_NE(source.data(), assigned.data());
@@ -948,13 +945,13 @@ TEST(InplaceVector, MoveConstructionConstructsElementsInDestinationStorage)
 {
     ContainerMoveCounts counts;
     {
-        InplaceVector<ContainerMoveConstructOnly, 3> source;
+        InlineVector<ContainerMoveConstructOnly, 3> source;
         source.emplace_back(counts, 10);
         source.emplace_back(counts, 20);
         const auto* sourceAddress = source.data();
         const auto* firstResource = source.front().Value.get();
         {
-            InplaceVector<ContainerMoveConstructOnly, 3> destination(std::move(source));
+            InlineVector<ContainerMoveConstructOnly, 3> destination(std::move(source));
             ASSERT_EQ(destination.size(), 2u);
             EXPECT_EQ(destination.capacity(), 3u);
             EXPECT_NE(destination.data(), sourceAddress);
@@ -983,10 +980,10 @@ TEST(InplaceVector, MoveConstructedElementsOutliveSource)
     {
         auto destination = [&counts]()
         {
-            InplaceVector<ContainerMoveConstructOnly, 2> source;
+            InlineVector<ContainerMoveConstructOnly, 2> source;
             source.emplace_back(counts, 42);
             // Construct a distinct result explicitly so NRVO cannot hide the move.
-            return InplaceVector<ContainerMoveConstructOnly, 2>(std::move(source));
+            return InlineVector<ContainerMoveConstructOnly, 2>(std::move(source));
         }();
         EXPECT_EQ(counts.Constructed, 2);
         EXPECT_EQ(counts.Moved, 1);
@@ -998,17 +995,17 @@ TEST(InplaceVector, MoveConstructedElementsOutliveSource)
     EXPECT_EQ(counts.Destroyed, 2);
 }
 
-TEST(InplaceVector, MoveAssignmentReusesElementsAndDestroysExcess)
+TEST(InplaceVector, MoveAssignmentReconstructsSmallerDestination)
 {
     CheckInplaceMoveAssignment(3, 1);
 }
 
-TEST(InplaceVector, MoveAssignmentReusesElementsAndConstructsExtras)
+TEST(InplaceVector, MoveAssignmentReconstructsLargerDestination)
 {
     CheckInplaceMoveAssignment(1, 3);
 }
 
-TEST(InplaceVector, MoveAssignmentOfEqualSizesOnlyAssigns)
+TEST(InplaceVector, MoveAssignmentReconstructsEqualSizedDestination)
 {
     CheckInplaceMoveAssignment(2, 2);
 }
@@ -1032,7 +1029,7 @@ TEST(InplaceVector, SelfMovePreservesElements)
 {
     ContainerMoveCounts counts;
     {
-        InplaceVector<ContainerMoveAssignable, 2> values;
+        InlineVector<ContainerMoveAssignable, 2> values;
         values.emplace_back(counts, 42);
         const auto* address = values.data();
         auto& alias = values;
@@ -1053,8 +1050,8 @@ TEST(InplaceVector, EmptySourceCanBeMovedAndAssignedIntoPopulatedContainer)
 {
     ContainerMoveCounts counts;
     {
-        InplaceVector<ContainerMoveAssignable, 2> source;
-        InplaceVector<ContainerMoveAssignable, 2> destination(std::move(source));
+        InlineVector<ContainerMoveAssignable, 2> source;
+        InlineVector<ContainerMoveAssignable, 2> destination(std::move(source));
         EXPECT_TRUE(destination.empty());
         EXPECT_EQ(destination.capacity(), 2u);
         destination.emplace_back(counts, 10);
@@ -1082,7 +1079,7 @@ TEST(BoundedVector, AppendRangePreservesOrderAndFillsCapacity)
 
 TEST(InplaceVector, AppendRangePreservesOrderAndFillsCapacity)
 {
-    InplaceVector<int, 4> values;
+    InlineVector<int, 4> values;
     CheckAppendRange(values);
 }
 
@@ -1101,7 +1098,7 @@ TEST(BoundedVector, AppendRangeRejectsOverflow)
 
 TEST(InplaceVector, AppendRangeRejectsOverflow)
 {
-    InplaceVector<int, 2> values;
+    InlineVector<int, 2> values;
     values.emplace_back(1);
     const std::array input{ 2, 3 };
     EXPECT_DEATH_IF_SUPPORTED(
@@ -1127,7 +1124,7 @@ TEST(InplaceVector, EraseFirstMiddleAndLast)
 {
     ContainerEraseCounts counts;
     {
-        InplaceVector<ContainerEraseItem, 5> values;
+        InlineVector<ContainerEraseItem, 5> values;
         CheckErasePositions(values, counts);
     }
     EXPECT_EQ(counts.Constructed, 5);
@@ -1148,7 +1145,7 @@ TEST(InplaceVector, EraseRangeAndAllThenReinsert)
 {
     ContainerEraseCounts counts;
     {
-        InplaceVector<ContainerEraseItem, 5> values;
+        InlineVector<ContainerEraseItem, 5> values;
         CheckEraseRangeAndReinsert(values, counts);
     }
     EXPECT_EQ(counts.Destroyed, 6);
@@ -1168,7 +1165,7 @@ TEST(InplaceVector, EmptyEraseDoesNotAssignOrDestroyElements)
 {
     ContainerEraseCounts counts;
     {
-        InplaceVector<ContainerEraseItem, 3> values;
+        InlineVector<ContainerEraseItem, 3> values;
         CheckEmptyErase(values, counts);
     }
     EXPECT_EQ(counts.Destroyed, 2);

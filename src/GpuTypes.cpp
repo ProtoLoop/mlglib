@@ -8,26 +8,21 @@
 
 GpuTextureStagingBuffer::GpuTextureStagingBuffer(const GpuHelper& gpuHelper,
     wgpu::Buffer stagingBuffer,
+    wgpu::Texture texture,
     const uint32_t width,
     const uint32_t height,
     const uint32_t mipCount,
-    const TextureFormat& format,
-    const std::string_view name)
+    const TextureFormat& format)
     : m_GpuHelper(&gpuHelper),
       m_StagingBuffer(std::move(stagingBuffer)),
+      m_Texture(std::move(texture)),
       m_Width(width),
       m_Height(height),
       m_MipCount(mipCount),
-      m_Format(format),
-      m_Name(name)
+      m_Format(format)
 {
     MLG_ASSERT(m_StagingBuffer, "Invalid staging buffer");
-    MLG_ASSERT(format.CheckDimensions(m_Width, m_Height, m_MipCount),
-        "Invalid texture dimensions or mip count: {}x{} with mip count {}",
-        m_Width,
-        m_Height,
-        m_MipCount);
-    MLG_ASSERT(!m_Format.IsUnknown(), "Unknown texture format: {}", m_Format.GetName());
+    MLG_ASSERT(!format.IsUnknown(), "Unknown texture format: {}", format.GetName());
 
     void* p = m_StagingBuffer.GetMappedRange();
     m_MappedMemory = std::span<std::byte>(static_cast<std::byte*>(p), m_StagingBuffer.GetSize());
@@ -134,10 +129,8 @@ GpuTextureStagingBuffer::Commit(const wgpu::CommandEncoder& cmdEncoder)
     MLG_DEFER
     {
         m_StagingBuffer = nullptr;
-        m_Width = 0;
-        m_Height = 0;
+        m_Texture = nullptr;
         m_Format = TextureFormat::GetUnknown();
-        m_MipCount = 1;
         m_MappedMemory = {};
     };
 
@@ -147,32 +140,14 @@ GpuTextureStagingBuffer::Commit(const wgpu::CommandEncoder& cmdEncoder)
 
     MLG_CHECK(!m_Format.IsUnknown(), "Unknown texture format: {}", m_Format.GetName());
 
-    const wgpu::TextureDescriptor desc //
-        {
-            .label = m_Name.c_str(),
-            .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
-            .dimension = wgpu::TextureDimension::e2D,
-            .size = //
-            {
-                .width = m_Width,
-                .height = m_Height,
-                .depthOrArrayLayers = 1,
-            },
-            .format = m_Format.GetWgpuFormat(),
-            .mipLevelCount = m_MipCount,
-            .sampleCount = 1,
-        };
-
-    wgpu::Texture texture = m_GpuHelper->GetDevice().CreateTexture(&desc);
-    MLG_CHECK(texture, "Failed to create texture");
-
     const uint32_t blockDimension = m_Format.GetBlockDimension();
 
     size_t offset = 0;
     uint32_t mipWidth = m_Width;
     uint32_t mipHeight = m_Height;
+    const uint32_t mipCount = m_MipCount;
 
-    for(uint32_t mip = 0; mip < m_MipCount; ++mip)
+    for(uint32_t mip = 0; mip < mipCount; ++mip)
     {
         const size_t rowStride =
             m_Format.GetBlockAlignedBytesPerRowWithPadding(mipWidth, GpuHelper::kTextureStrideAlignment);
@@ -190,7 +165,7 @@ GpuTextureStagingBuffer::Commit(const wgpu::CommandEncoder& cmdEncoder)
 
         const wgpu::TexelCopyTextureInfo copyDst = //
             {
-                .texture = texture,
+                .texture = m_Texture,
                 .mipLevel = mip,
                 .origin{},
             };
@@ -216,5 +191,5 @@ GpuTextureStagingBuffer::Commit(const wgpu::CommandEncoder& cmdEncoder)
         mipHeight = std::max(1u, mipHeight >> 1);
     }
 
-    return texture;
+    return std::move(m_Texture);
 }

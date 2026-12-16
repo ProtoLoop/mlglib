@@ -740,7 +740,7 @@ View::CreateTask::OnStart()
 
     constexpr size_t kNumTasks = 5;
     
-    InplaceVector<ICoopTask<>*, kNumTasks> tasks;
+    InlineVector<ICoopTask<>*, kNumTasks> tasks;
 
     if(!m_TextureFetcher->Start())
     {

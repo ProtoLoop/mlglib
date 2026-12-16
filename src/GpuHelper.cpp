@@ -725,7 +725,7 @@ GpuHelper::CreateTask::CreateDevice()
             { wgpu::FeatureName::TextureCompressionASTC, "TextureCompressionASTC" },
         };
 
-    InplaceVector<wgpu::FeatureName, std::size(kRequiredFeatures)> requiredFeatures;
+    InlineVector<wgpu::FeatureName, std::size(kRequiredFeatures)> requiredFeatures;
     for(const auto [feature, name] : kRequiredFeatures)
     {
         if(m_Adapter.HasFeature(feature))
@@ -1076,7 +1076,32 @@ GpuHelper::CreateTextureStagingBuffer(const uint32_t width,
     auto buffer = CreateGpuBuffer(*this, usage, sizeofBuffer, BufferMappedState::Mapped, name);
     MLG_CHECK(buffer, "Failed to create staging buffer");
 
-    return GpuTextureStagingBuffer(*this, *buffer, width, height, mipCount, format, name);
+    const wgpu::TextureDescriptor desc //
+        {
+            .label = name,
+            .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+            .dimension = wgpu::TextureDimension::e2D,
+            .size = //
+            {
+                .width = width,
+                .height = height,
+                .depthOrArrayLayers = 1,
+            },
+            .format = format.GetWgpuFormat(),
+            .mipLevelCount = mipCount,
+            .sampleCount = 1,
+        };
+
+    wgpu::Texture texture = GetDevice().CreateTexture(&desc);
+    MLG_CHECK(texture, "Failed to create texture");
+
+    return GpuTextureStagingBuffer(*this,
+        std::move(*buffer),
+        std::move(texture),
+        width,
+        height,
+        mipCount,
+        format);
 }
 
 // private:

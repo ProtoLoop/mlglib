@@ -11,13 +11,12 @@
 
 class GpuHelper;
 
-/// Owns a mapped staging buffer and metadata for creating a GPU texture.
-/// Create, move, commit, and destroy this object on the main thread.
-/// StageBytes() and StageMipBytes() may run on a worker with exclusive access to the object and its
-/// mapped memory. That work must finish before moving, committing, or destroying it.
+/// Used for staging texture data before committing it to the GPU.
+/// StageBytes() and StageMipBytes() are used to copy texture data into the staging buffer before
+/// committing it to the GPU. They may be called in a worker thread. Commit() must be called on the
+/// thread that created the buffer.
 ///
-/// Commit() creates and returns the GPU texture, consumes the staging buffer,
-/// and invalidates all previously returned mapped spans.
+/// That work must finish before moving, committing, or destroying the staging buffer.
 class GpuTextureStagingBuffer
 {
 public:
@@ -52,24 +51,24 @@ public:
 private:
     friend class GpuHelper;
 
+    // We cache the width, height, and mip count of the texture to avoid querying the GPU texture
+    // in a background thread.
     GpuTextureStagingBuffer(const GpuHelper& gpuHelper,
         wgpu::Buffer stagingBuffer,
+        wgpu::Texture texture,
         const uint32_t width,
         const uint32_t height,
         const uint32_t mipCount,
-        const TextureFormat& format,
-        const std::string_view name);
+        const TextureFormat& format);
 
     const GpuHelper* m_GpuHelper{ nullptr };
     wgpu::Buffer m_StagingBuffer;
+    wgpu::Texture m_Texture;
     uint32_t m_Width{ 0 };
     uint32_t m_Height{ 0 };
     uint32_t m_MipCount{ 0 };
     std::span<std::byte> m_MappedMemory;
     TextureFormat m_Format;
-
-    static constexpr size_t kMaxNameLen = 32;
-    InlineString<kMaxNameLen> m_Name;
 };
 
 template<typename Tag>
