@@ -220,7 +220,10 @@ CollectNodes(const ResourceBundle& resourceBundle, BoundedVector<char>& stringSt
 
         const size_t sizeofStringStorage = stringStorage.size();
 
-        stringStorage.append_range(name);
+        for(const char c : name)
+        {
+            stringStorage.push_back(c);
+        }
 
         name = std::string_view(stringStorage.data(), stringStorage.size())
                    .substr(sizeofStringStorage);

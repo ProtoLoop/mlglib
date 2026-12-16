@@ -2,7 +2,6 @@
 
 #include "Containers.h"
 
-#include <array>
 #include <cstdint>
 #include <memory>
 #include <type_traits>
@@ -245,24 +244,6 @@ public:
 private:
     ContainerEraseCounts* m_Counts;
 };
-
-template<typename Container>
-void
-CheckAppendRange(Container& values)
-{
-    const std::array<int, 0> empty{};
-    values.append_range(empty);
-    EXPECT_TRUE(values.empty());
-    values.emplace_back(10);
-    const std::array input{ 20, 30, 40 };
-    values.append_range(input);
-    values.append_range(empty);
-    ASSERT_EQ(values.size(), 4u);
-    EXPECT_EQ(values.size(), values.capacity());
-    const auto& constValues = values;
-    EXPECT_EQ((std::vector<int>(constValues.cbegin(), constValues.cend())),
-        (std::vector<int>{ 10, 20, 30, 40 }));
-}
 
 template<typename Container>
 void
@@ -1069,44 +1050,6 @@ TEST(InplaceVector, EmptySourceCanBeMovedAndAssignedIntoPopulatedContainer)
     }
     EXPECT_EQ(counts.Constructed, 3);
     EXPECT_EQ(counts.Destroyed, 3);
-}
-
-TEST(BoundedVector, AppendRangePreservesOrderAndFillsCapacity)
-{
-    BoundedVector<int> values(4);
-    CheckAppendRange(values);
-}
-
-TEST(InplaceVector, AppendRangePreservesOrderAndFillsCapacity)
-{
-    InlineVector<int, 4> values;
-    CheckAppendRange(values);
-}
-
-TEST(BoundedVector, AppendRangeRejectsOverflow)
-{
-    BoundedVector<int> values(2);
-    values.emplace_back(1);
-    const std::array input{ 2, 3 };
-    EXPECT_DEATH_IF_SUPPORTED(
-        {
-            IgnoreBoundedVectorAssertionDialogs();
-            values.append_range(input);
-        },
-        "");
-}
-
-TEST(InplaceVector, AppendRangeRejectsOverflow)
-{
-    InlineVector<int, 2> values;
-    values.emplace_back(1);
-    const std::array input{ 2, 3 };
-    EXPECT_DEATH_IF_SUPPORTED(
-        {
-            IgnoreBoundedVectorAssertionDialogs();
-            values.append_range(input);
-        },
-        "");
 }
 
 TEST(BoundedVector, EraseFirstMiddleAndLast)

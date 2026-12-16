@@ -145,14 +145,19 @@ InputMapper::AddActionMappings(const std::span<const ActionMapping> mappings)
     // Return error if duplicates found.
     for(const ActionMapping& mapping : mappings)
     {
-        const auto it = std::ranges::lower_bound(m_SortedActionMappings, mapping, less);
-        const bool found = it != m_SortedActionMappings.end() && equalTo(*it, mapping);
+        const bool found = std::ranges::binary_search(m_SortedActionMappings, mapping, less);
 
-        MLG_CHECK(!found, "Duplicate action mapping found: \"{}\"", std::string_view(mapping.ActionId));
+        MLG_CHECK(!found,
+            "Duplicate action mapping found: \"{}\"",
+            std::string_view(mapping.ActionId));
     }
 
     // Sort first by InputTrigger, then by ActionId.
-    m_SortedActionMappings.append_range(mappings);
+    for(const ActionMapping& mapping : mappings)
+    {
+        m_SortedActionMappings.emplace_back(mapping);
+    }
+
     std::ranges::sort(m_SortedActionMappings, less);
     
     // Remove duplicate action mappings.

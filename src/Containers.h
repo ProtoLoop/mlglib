@@ -135,13 +135,6 @@ public:
         return *ptr;
     }
 
-    template<std::ranges::input_range R>
-        requires std::convertible_to<std::ranges::range_reference_t<R>, value_type>
-    constexpr void append_range(R&& range)
-    {
-        std::ranges::copy(std::forward<R>(range), std::back_inserter(*this));
-    }
-
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     constexpr iterator erase(const_iterator position) { return erase(position, position + 1); }
 
@@ -194,18 +187,6 @@ public:
         {
             allocator_traits::destroy(m_Allocator, AsPointer(--m_Size));
         }
-    }
-
-    T& at(const size_t index)
-    {
-        MLG_ABORTIF(index >= size(), "Index out of bounds");
-        return *AsPointer(index);
-    }
-
-    const T& at(const size_t index) const
-    {
-        MLG_ABORTIF(index >= size(), "Index out of bounds");
-        return *AsPointer(index);
     }
 
     T& operator[](const size_t index)
@@ -425,13 +406,6 @@ public:
         T* ptr = AsPointer(m_Size++);
         std::construct_at(ptr, std::forward<Args>(args)...);
         return *ptr;
-    }
-
-    template<std::ranges::input_range R>
-        requires std::convertible_to<std::ranges::range_reference_t<R>, value_type>
-    constexpr void append_range(R&& range)
-    {
-        std::ranges::copy(std::forward<R>(range), std::back_inserter(*this));
     }
 
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
