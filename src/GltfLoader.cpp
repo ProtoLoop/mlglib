@@ -42,11 +42,11 @@ constexpr RgbaColorf kDefaultColor{ "#FF00FFFF"_rgba };
 
 /// Makes a name for a model or primitive.
 /// If the name is empty, a name will be generated using the baseName and index.
-SceneDefs::NameString
+SceneDefs::NameType
 MakeName(const std::string_view name, const char* baseName, const size_t index)
 {
-    return !name.empty() ? SceneDefs::NameString(name)
-                         : SceneDefs::NameString(std::format("{}_{}", baseName, index));
+    return !name.empty() ? SceneDefs::NameType(name)
+                         : SceneDefs::NameType(std::format("{}_{}", baseName, index));
 }
 
 Result<CgltfPrimitiveAttributes>
@@ -497,7 +497,7 @@ Result<>
 CollectNode(
     const cgltf_node& srcNode, std::vector<T>& nodeDefs, const ModelCollection& modelCollection)
 {
-    const SceneDefs::NameString nodeName =
+    const SceneDefs::NameType nodeName =
         MakeName(srcNode.name ? srcNode.name : "", "Node", nodeDefs.size());
 
     MLG_LOG_SCOPE("node {}", nodeName);
@@ -531,7 +531,7 @@ CollectNode(
         MLG_CHECK(modelDef, "Mesh not found in modelCollection");
     }
 
-    const SceneDefs::NameString modelName = modelDef ? modelDef->Name : SceneDefs::NameString{};
+    const SceneDefs::NameType modelName = modelDef ? modelDef->Name : SceneDefs::NameType{};
 
     MLG_CHECK(!modelDef || !modelName.empty(), "Model name must not be empty");
 

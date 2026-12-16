@@ -3,7 +3,7 @@
 #include "BoundingVolumes.h"
 #include "Color.h"
 #include "FilePath.h"
-#include "InplaceString.h"
+#include "InlineString.h"
 #include "PhysicsTypes.h"
 #include "Projection.h"
 #include "VecMath.h"
@@ -41,7 +41,7 @@ class Frustum;
 namespace SceneDefs
 {
 constexpr size_t kMaxNameLen = 31;
-using NameString = InplaceString<kMaxNameLen>;
+using NameType = InlineString<kMaxNameLen>;
 
 using RelativePathString = RelativeFilePath::StringStorageType;
 
@@ -65,13 +65,13 @@ struct MeshDef final
 
 struct ModelDef final
 {
-    SceneDefs::NameString Name;
+    SceneDefs::NameType Name;
     std::vector<MeshDef> MeshDefs;
 };
 
 struct ModelRef final
 {
-    SceneDefs::NameString Name;
+    SceneDefs::NameType Name;
 };
 
 struct BoxDef final
@@ -180,7 +180,7 @@ using LightDef = std::variant<DirectionalLightDef, PointLightDef>;
 
 struct ChildNodeDef final
 {
-    SceneDefs::NameString Name;
+    SceneDefs::NameType Name;
     TrsTransformf Transform;
     std::vector<ChildNodeDef> Children;
     std::optional<ModelRef> Model;
@@ -190,7 +190,7 @@ struct ChildNodeDef final
 
 struct RootNodeDef final
 {
-    SceneDefs::NameString Name;
+    SceneDefs::NameType Name;
     TrTransformf Transform;
     std::vector<ChildNodeDef> Children;
     std::optional<ModelRef> Model;

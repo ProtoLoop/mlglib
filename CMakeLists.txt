@@ -409,7 +409,7 @@ set(MLGLIB_HEADERS
   src/Ktx2.h
   src/ImGuiRenderer.h
   src/inlist.h
-  src/InplaceString.h
+  src/InlineString.h
   src/InputMapper.h
   src/Level.h
   src/Log.h
@@ -556,7 +556,7 @@ add_executable(Tests
   "tests/Containers.unit.cpp"
   "tests/Defer.unit.cpp"
   "tests/FilePath.unit.cpp"
-  "tests/InplaceString.unit.cpp"
+  "tests/InlineString.unit.cpp"
   "tests/inlist.unit.cpp"
   "tests/Quat.unit.cpp"
   "tests/Radians.unit.cpp"

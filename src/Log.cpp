@@ -1,6 +1,6 @@
 #include "Log.h"
 
-#include "InplaceString.h"
+#include "InlineString.h"
 #include "SanitizerHelpers.h"
 
 #include <cstdlib>
@@ -45,7 +45,7 @@ constexpr size_t kMaxPrefixBufferSize =
     ((kMaxPrefixComponentLen + std::size(kPrefixSeparator)) * kMaxPrefixStackSize)
     + 1; // +1 for null terminator
 
-using PrefixComponentString = InplaceString<kMaxPrefixComponentLen>;
+using PrefixComponentString = InlineString<kMaxPrefixComponentLen>;
 
 struct ThreadLogState // NOLINT(cppcoreguidelines-pro-type-member-init)
 {

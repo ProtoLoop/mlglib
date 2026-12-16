@@ -8,21 +8,21 @@
 #include <spdlog/fmt/fmt.h>
 #include <string_view>
 
-struct InplaceStringHelper
+struct InlineStringHelper
 {
-    /// The default length for InplaceString if no template argument is provided.
+    /// The default length for InlineString if no template argument is provided.
     static constexpr size_t kDefaultLength = 255;
 };
 
 /// A fixed-size string class that stores a string of up to N characters and a null terminator.
 /// Storage for the string is in-place within the object itself.
 /// The null terminator will add one extra character to the storage requirement.
-/// So InplaceString<255> requires 256 characters of storage.
-template<size_t N = InplaceStringHelper::kDefaultLength>
-class InplaceString
+/// So InlineString<255> requires 256 characters of storage.
+template<size_t N = InlineStringHelper::kDefaultLength>
+class InlineString
 {
     template<size_t M>
-    friend class InplaceString;
+    friend class InlineString;
 
     /// The size of the storage buffer, including the null terminator.
     static constexpr size_t kStorageSize = N + 1;
@@ -34,7 +34,7 @@ public:
     static constexpr size_t kMaxLength = N;
 
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
-    constexpr InplaceString()
+    constexpr InlineString()
     {
         m_Chars[0] = '\0';
         m_Hash = Hash(*this); // NOLINT(cppcoreguidelines-prefer-member-initializer)
@@ -43,7 +43,7 @@ public:
     template<size_t M>
         requires(M <= N)
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
-    constexpr explicit InplaceString(InplaceString<M> value)
+    constexpr explicit InlineString(InlineString<M> value)
         : m_Length(value.size())
     {
         for(size_t i = 0; i < m_Length; ++i)
@@ -58,7 +58,7 @@ public:
     template<size_t M>
         requires(M <= N)
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
-    constexpr explicit InplaceString(const char (&value)[M])
+    constexpr explicit InlineString(const char (&value)[M])
         : m_Chars{}
     {
         for(size_t i = 0; i < M && '\0' != value[i]; ++i)
@@ -72,7 +72,7 @@ public:
     }
 
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
-    constexpr explicit InplaceString(const std::string_view str)
+    constexpr explicit InlineString(const std::string_view str)
         : m_Length((str.size() <= kMaxLength) ? str.size() : kMaxLength)
     {
         MLG_ASSERT(str.size() <= kMaxLength);
@@ -86,7 +86,7 @@ public:
         m_Hash = Hash(*this);
     }
 
-    InplaceString& operator=(const std::string_view str)
+    InlineString& operator=(const std::string_view str)
     {
         MLG_ASSERT(str.size() <= kMaxLength);
 
@@ -113,13 +113,13 @@ public:
 
     constexpr size_t GetHashCode() const { return m_Hash; }
 
-    /// Formats a message into an InplaceString.
+    /// Formats a message into an InlineString.
     /// If the formatted message exceeds the buffer size, it will be truncated and an
     /// ellipsis will be appended.
     template<typename... Args>
-    static InplaceString Format(fmt::format_string<Args...> fmtStr, Args&&... args)
+    static InlineString Format(fmt::format_string<Args...> fmtStr, Args&&... args)
     {
-        InplaceString fs;
+        InlineString fs;
         auto result =
             fmt::format_to_n(&fs.m_Chars[0], kMaxLength, fmtStr, std::forward<Args>(args)...);
 
@@ -141,22 +141,22 @@ public:
     // NOLINTNEXTLINE(google-explicit-constructor)
     constexpr operator std::string_view() const { return std::string_view(&m_Chars[0], m_Length); }
 
-    friend auto operator<=>(const InplaceString& a, const InplaceString& b)
+    friend auto operator<=>(const InlineString& a, const InlineString& b)
     {
         return std::string_view(a) <=> std::string_view(b);
     }
 
-    friend auto operator<=>(const InplaceString& a, const std::string_view b)
+    friend auto operator<=>(const InlineString& a, const std::string_view b)
     {
         return std::string_view(a) <=> b;
     }
 
-    friend auto operator<=>(const std::string_view a, const InplaceString& b)
+    friend auto operator<=>(const std::string_view a, const InlineString& b)
     {
         return a <=> std::string_view(b);
     }
 
-    friend bool operator==(const InplaceString& a, const InplaceString& b)
+    friend bool operator==(const InlineString& a, const InlineString& b)
     {
         if(a.GetHashCode() == b.GetHashCode())
         {
@@ -166,20 +166,20 @@ public:
         return false;
     }
 
-    friend bool operator==(const InplaceString& a, const std::string_view b)
+    friend bool operator==(const InlineString& a, const std::string_view b)
     {
         return std::string_view(a) == b;
     }
 
-    friend bool operator==(const std::string_view a, const InplaceString& b)
+    friend bool operator==(const std::string_view a, const InlineString& b)
     {
         return a == std::string_view(b);
     }
 
-    friend bool operator!=(const InplaceString& a, const InplaceString& b) { return !(a == b); }
-    friend bool operator!=(const InplaceString& a, const std::string_view b) { return !(a == b); }
-    friend bool operator!=(const std::string_view a, const InplaceString& b) { return !(a == b); }
-    
+    friend bool operator!=(const InlineString& a, const InlineString& b) { return !(a == b); }
+    friend bool operator!=(const InlineString& a, const std::string_view b) { return !(a == b); }
+    friend bool operator!=(const std::string_view a, const InlineString& b) { return !(a == b); }
+
     static constexpr size_t Hash(const std::string_view str) noexcept
     {
         constexpr uint64_t kOffsetBasis = 0xCBF29CE484222325;
@@ -195,33 +195,32 @@ public:
     }
 
 private:
-
     char m_Chars[kStorageSize];
     size_t m_Length{ 0 };
     size_t m_Hash{ 0 };
 };
 
-/// format_as is used by fmt::format for InplaceString.
+/// format_as is used by fmt::format for InlineString.
 template<size_t N>
 inline std::string_view
-format_as(const InplaceString<N>& str) noexcept
+format_as(const InlineString<N>& str) noexcept
 {
     return std::string_view(str);
 }
 
-/// Formatter specialization for InplaceString to be used with std::format.
+/// Formatter specialization for InlineString to be used with std::format.
 template<size_t N>
-struct std::formatter<InplaceString<N>> : std::formatter<std::string_view>
+struct std::formatter<InlineString<N>> : std::formatter<std::string_view>
 {
-    auto format(const InplaceString<N>& str, auto& context) const
+    auto format(const InlineString<N>& str, auto& context) const
     {
         return std::formatter<std::string_view>::format(std::string_view(str), context);
     }
 };
 
-/// Hash specialization for InplaceString to be used in unordered containers.
+/// Hash specialization for InlineString to be used in unordered containers.
 template<size_t N>
-struct std::hash<InplaceString<N>>
+struct std::hash<InlineString<N>>
 {
-    size_t operator()(const InplaceString<N>& str) const noexcept { return str.GetHashCode(); }
+    size_t operator()(const InlineString<N>& str) const noexcept { return str.GetHashCode(); }
 };

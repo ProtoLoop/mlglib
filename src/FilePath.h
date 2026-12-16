@@ -1,6 +1,6 @@
 #pragma once
 
-#include "InplaceString.h"
+#include "InlineString.h"
 #include "Result.h"
 
 #include <cstddef>
@@ -22,7 +22,7 @@ class RelativeFilePath final
     static constexpr size_t kMaxLength = 127;
 
 public:
-    using StringStorageType = InplaceString<kMaxLength>;
+    using StringStorageType = InlineString<kMaxLength>;
 
     RelativeFilePath() = delete;
 
@@ -48,7 +48,7 @@ public:
 private:
     template<size_t N>
         requires(N <= StringStorageType::kMaxLength)
-    constexpr explicit RelativeFilePath(InplaceString<N> value)
+    constexpr explicit RelativeFilePath(InlineString<N> value)
         : m_Value(std::move(value))
     {
     }
@@ -104,7 +104,7 @@ public:
 private:
     template<size_t N>
         requires(N <= StringStorageType::kMaxLength)
-    constexpr explicit DirectoryPath(InplaceString<N> value)
+    constexpr explicit DirectoryPath(InlineString<N> value)
         : m_Value(std::move(value))
     {
     }
@@ -122,7 +122,7 @@ class FilePath final
 
 public:
 
-    using StringStorageType = InplaceString<kMaxLength>;
+    using StringStorageType = InlineString<kMaxLength>;
 
     FilePath() = delete;
 
@@ -156,7 +156,7 @@ public:
 private:
     template<size_t N>
         requires(N <= StringStorageType::kMaxLength)
-    constexpr explicit FilePath(InplaceString<N> value)
+    constexpr explicit FilePath(InlineString<N> value)
         : m_Value(std::move(value))
     {
     }

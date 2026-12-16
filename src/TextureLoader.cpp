@@ -73,8 +73,8 @@ TextureLoader::LoadFromResource(const GpuHelper& gpuHelper,
     {
         const std::string_view astcExtension =
             TextureFormat::GetASTC().GetExtension().AsStringView();
-        const InplaceString<> ktx2Extension =
-            InplaceString<>::Format("{}.{}", astcExtension, "ktx2");
+        const InlineString<> ktx2Extension =
+            InlineString<>::Format("{}.{}", astcExtension, "ktx2");
         const auto pathResult = relPath.ReplaceExtension(ktx2Extension);
         MLG_CHECK(pathResult, "Failed to replace extension for {} with {}", relPath, ktx2Extension);
         relPath = *pathResult;
@@ -83,8 +83,8 @@ TextureLoader::LoadFromResource(const GpuHelper& gpuHelper,
         && gpuHelper.HasTextureFormat(TextureFormat::FormatIdentifier::BC7))
     {
         const std::string_view bc7Extension = TextureFormat::GetBC7().GetExtension().AsStringView();
-        const InplaceString<> ktx2Extension =
-            InplaceString<>::Format("{}.{}", bc7Extension, "ktx2");
+        const InlineString<> ktx2Extension =
+            InlineString<>::Format("{}.{}", bc7Extension, "ktx2");
         const auto pathResult = relPath.ReplaceExtension(ktx2Extension);
         MLG_CHECK(pathResult, "Failed to replace extension for {} with {}", relPath, ktx2Extension);
         relPath = *pathResult;
@@ -92,8 +92,8 @@ TextureLoader::LoadFromResource(const GpuHelper& gpuHelper,
     else if(texRsrc.HasRGBAEncoding())
     {
         const std::string_view rgbaExtension = TextureFormat::GetRGBA().GetExtension().AsStringView();
-        const InplaceString<> ktx2Extension =
-            InplaceString<>::Format("{}.{}", rgbaExtension, "ktx2");
+        const InlineString<> ktx2Extension =
+            InlineString<>::Format("{}.{}", rgbaExtension, "ktx2");
         const auto pathResult = relPath.ReplaceExtension(ktx2Extension);
         MLG_CHECK(pathResult, "Failed to replace extension for {} with {}", relPath, ktx2Extension);
         relPath = *pathResult;

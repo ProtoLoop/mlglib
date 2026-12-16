@@ -1,6 +1,6 @@
 #pragma once
 
-#include "InplaceString.h"
+#include "InlineString.h"
 #include "Result.h"
 
 #include <string_view>
@@ -53,6 +53,10 @@ public:
         std::string_view m_Value;
     };
 
+    static constexpr size_t kMaxNameLen = 15;
+
+    using NameType = InlineString<kMaxNameLen>;
+
 private:
     consteval TextureFormat(const FormatIdentifier formatId,
         const wgpu::TextureFormat wgpuFormat,
@@ -60,7 +64,7 @@ private:
         const uint32_t bytesPerBlock,
         const uint32_t blockDimension,
         const FileExtension extension,
-        const InplaceString<>& name)
+        const NameType name)
         : m_FormatId(formatId),
           m_WgpuFormat(wgpuFormat),
           m_ChannelCount(channelCount),
@@ -152,7 +156,7 @@ public:
             4,
             1,
             TextureFormat::FileExtension{ ".rgba" },
-            InplaceString<>("RGBA"));
+            NameType("RGBA"));
         return RGBA;
     }
 
@@ -165,7 +169,7 @@ public:
             16,
             4,
             TextureFormat::FileExtension{ ".bc7" },
-            InplaceString<>("BC7"));
+            NameType("BC7"));
         return BC7;
     }
 
@@ -180,7 +184,7 @@ public:
             kBytesPerBlock,
             kBlockDimension,
             TextureFormat::FileExtension{ ".astc" },
-            InplaceString<>("ASTC"));
+            NameType("ASTC"));
         return ASTC;
     }
 
@@ -193,7 +197,7 @@ public:
             0,
             0,
             TextureFormat::FileExtension{ "" },
-            InplaceString<>("Unknown"));
+            NameType("Unknown"));
         return Unknown;
     }
 
@@ -211,5 +215,5 @@ private:
     size_t m_BytesPerBlock{ 0 };    // Number of bytes per compressed block
     uint32_t m_BlockDimension{ 0 }; // Width/height of a block in texels
     FileExtension m_Extension;      // File extension associated with the texture format
-    InplaceString<> m_Name;         // Name of the texture format
+    NameType m_Name;                // Name of the texture format
 };

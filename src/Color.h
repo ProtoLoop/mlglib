@@ -1,6 +1,6 @@
 #pragma once
 
-#include "InplaceString.h"
+#include "InlineString.h"
 
 #include <algorithm>
 #include <span>
@@ -28,7 +28,7 @@ public:
     static constexpr T kMinValue = 0;
     static constexpr size_t kHexStringMaxLen = 15; // #RRGGBBAA
 
-    using HexString = InplaceString<kHexStringMaxLen>;
+    using HexString = InlineString<kHexStringMaxLen>;
 
     constexpr RgbColor() = default;
 
@@ -73,7 +73,7 @@ public:
     static constexpr T kMinValue = 0;
     static constexpr size_t kHexStringMaxLen = 15; // #RRGGBBAA
 
-    using HexString = InplaceString<kHexStringMaxLen>;
+    using HexString = InlineString<kHexStringMaxLen>;
 
     constexpr RgbaColor() = default;
 

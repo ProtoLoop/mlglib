@@ -79,7 +79,7 @@ LoadLevel(System& system)
         models[i] = Model //
             { .Radius = modelRadius,
                 .Def = {
-                    .Name{ SceneDefs::NameString::Format("Shape{}", i) },
+                    .Name{ SceneDefs::NameType::Format("Shape{}", i) },
                     .MeshDefs //
                     {
                         ShapeDefs::Ball({ .Radius = modelRadius }),
@@ -118,7 +118,7 @@ LoadLevel(System& system)
 
         RootNodeDef nodeDef //
             {
-                .Name{ SceneDefs::NameString::Format("Body{}", i) },
+                .Name{ SceneDefs::NameType::Format("Body{}", i) },
                 .Transform{ .T{ position } },
                 .Model = ModelRef{ .Name{ model.Def.Name } },
                 .Body =

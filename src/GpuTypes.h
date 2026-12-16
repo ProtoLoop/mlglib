@@ -67,7 +67,9 @@ private:
     uint32_t m_MipCount{ 0 };
     std::span<std::byte> m_MappedMemory;
     TextureFormat m_Format;
-    InplaceString<> m_Name;
+
+    static constexpr size_t kMaxNameLen = 32;
+    InlineString<kMaxNameLen> m_Name;
 };
 
 template<typename Tag>

@@ -2,7 +2,7 @@
 
 #include "Defer.h" // used for MLG_SCOPED_TIMER macro
 #include "inlist.h"
-#include "InplaceString.h"
+#include "InlineString.h"
 #include "Timer.h"
 
 #include <atomic>
@@ -173,7 +173,7 @@ private:
 
     constexpr static size_t kMaxNameLen = 63;
 
-    InplaceString<kMaxNameLen> m_Name;
+    InlineString<kMaxNameLen> m_Name;
     std::atomic<double> m_Value{ 0 };
     PerfAggregator m_Aggregator;
     SamplePolicy m_SamplePolicy{ SamplePolicy::Accumulate };
