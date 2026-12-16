@@ -409,6 +409,7 @@ set(MLGLIB_HEADERS
   src/Ktx2.h
   src/ImGuiRenderer.h
   src/inlist.h
+  src/InlineQueue.h
   src/InlineString.h
   src/InputMapper.h
   src/Level.h
