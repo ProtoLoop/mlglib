@@ -1,9 +1,8 @@
 #define MLG_LOGGER_NAME "WGPU"
 
-#include "GpuHelper.h"
-
 #include "Containers.h"
 #include "Defer.h"
+#include "GpuHelper.h"
 
 #include <atomic>
 #include <limits>
@@ -13,28 +12,16 @@
 #include <span>
 #include <string_view>
 
-#if !defined(EMSCRIPTEN)
-#if defined(_WIN32)
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/val.h>
+#elif defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#endif
-#endif
+#endif // __EMSCRIPTEN__
 
 namespace
 {
-
-constexpr std::pair<wgpu::FeatureName, const char*> kRequiredFeatures[] = //
-    {
-        { wgpu::FeatureName::CoreFeaturesAndLimits, "CoreFeaturesAndLimits" },
-        //{wgpu::FeatureName::IndirectFirstInstance, "IndirectFirstInstance"},
-        //{wgpu::FeatureName::MultiDrawIndirect, "MultiDrawIndirect"},
-    };
-
-constexpr std::pair<wgpu::FeatureName, const char*> kDesiredFeatures[] = //
-    {
-        { wgpu::FeatureName::TextureCompressionBC, "TextureCompressionBC" },
-        { wgpu::FeatureName::TextureCompressionASTC, "TextureCompressionASTC" },
-    };
 
 enum class BufferMappedState
 {
@@ -63,7 +50,7 @@ GetPresentModeString(const wgpu::PresentMode presentMode)
 }
 
 void EnumerateAdapters();
-void DumpAdapterInfo(const WGPUAdapterInfo& adapterInfo);
+void DumpAdapterInfo(const wgpu::Adapter& adapter);
 void DumpAdapterFeatures(const wgpu::Adapter& adapter);
 void DumpDawnToggles(const wgpu::Device& device);
 void DumpDeviceLimits(const wgpu::Device& device);
@@ -148,9 +135,9 @@ ChoosePresentMode(const std::span<const wgpu::PresentMode> availableModes,
     // Find the next best mode.
     constexpr wgpu::PresentMode modePreference[] //
         {
+            wgpu::PresentMode::Immediate,
             wgpu::PresentMode::Mailbox,
             wgpu::PresentMode::Fifo,
-            wgpu::PresentMode::Immediate,
             wgpu::PresentMode::FifoRelaxed,
         };
 
@@ -168,13 +155,37 @@ ChoosePresentMode(const std::span<const wgpu::PresentMode> availableModes,
     return wgpu::PresentMode::Undefined;
 }
 
+/// Returns the browser's preferred canvas format.
+wgpu::TextureFormat
+GetPreferredCanvasFormat()
+{
+#ifdef __EMSCRIPTEN__
+    const std::string format =
+        emscripten::val::global("navigator")["gpu"].call<std::string>("getPreferredCanvasFormat");
+
+    // Convert it to the C++ enum explicitly:
+
+    if(format == "bgra8unorm")
+    {
+        return wgpu::TextureFormat::BGRA8Unorm;
+    }
+    if(format == "rgba8unorm")
+    {
+        return wgpu::TextureFormat::RGBA8Unorm;
+    }
+    return wgpu::TextureFormat::Undefined;
+#else
+    return wgpu::TextureFormat::RGBA8Unorm;
+#endif
+}
+
 wgpu::TextureFormat
 ChooseBackbufferFormat(const std::span<const wgpu::TextureFormat> availableFormats)
 {
-    constexpr wgpu::TextureFormat preferredFormats[] = //
+    // Preferred formats in order of preference.
+    const wgpu::TextureFormat preferredFormats[] //
         {
-            wgpu::TextureFormat::RGBA8UnormSrgb,
-            wgpu::TextureFormat::BGRA8UnormSrgb,
+            GetPreferredCanvasFormat(),
             wgpu::TextureFormat::RGBA8Unorm,
             wgpu::TextureFormat::BGRA8Unorm,
         };
@@ -182,7 +193,6 @@ ChooseBackbufferFormat(const std::span<const wgpu::TextureFormat> availableForma
     wgpu::TextureFormat best = wgpu::TextureFormat::Undefined;
     size_t bestIdx = std::numeric_limits<size_t>::max();
 
-    // Prefer BGRA8Unorm if available
     for(const wgpu::TextureFormat format : availableFormats)
     {
         for(size_t i = 0; i < std::size(preferredFormats); ++i)
@@ -202,6 +212,27 @@ ChooseBackbufferFormat(const std::span<const wgpu::TextureFormat> availableForma
 
     // Fallback to first available format
     return availableFormats[0];
+}
+
+/// Returns the format used for texture views of the swapchain.
+/// Used when creating a render target view for a render pass.
+wgpu::TextureFormat
+GetSwapchainTextureViewFormat(const wgpu::Device& device, const wgpu::TextureFormat swapchainFormat)
+{
+    // Texture views used for render attachements will use SRGB when possible.
+    if(device.HasFeature(wgpu::FeatureName::CoreFeaturesAndLimits))
+    {
+        if(swapchainFormat == wgpu::TextureFormat::BGRA8Unorm)
+        {
+            return wgpu::TextureFormat::BGRA8UnormSrgb;
+        }
+        else if(swapchainFormat == wgpu::TextureFormat::RGBA8Unorm)
+        {
+            return wgpu::TextureFormat::RGBA8UnormSrgb;
+        }
+    }
+
+    return swapchainFormat;
 }
 
 Result<wgpu::Surface>
@@ -312,6 +343,17 @@ ConfigureSurface(const wgpu::Adapter& adapter,
     const wgpu::TextureFormat format = ChooseBackbufferFormat(formats);
     MLG_CHECK(format != wgpu::TextureFormat::Undefined, "No supported backbuffer format found");
 
+    // View formats we support for the surface's texture views,
+    // i.e. when this surface's tetures are used as render
+    // attachments in a render pass.
+    // The pipline used to create the render pass must have
+    // a ColorTargetState that matches one of these view formats.
+    const wgpu::TextureFormat viewFormats[] //
+        {
+            format,
+            GetSwapchainTextureViewFormat(device, format),
+        };
+
     const wgpu::SurfaceConfiguration config //
         {
             .device = device,
@@ -319,6 +361,8 @@ ConfigureSurface(const wgpu::Adapter& adapter,
             .usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopyDst,
             .width = width,
             .height = height,
+            .viewFormatCount = std::size(viewFormats),
+            .viewFormats = &viewFormats[0],
             .alphaMode = wgpu::CompositeAlphaMode::Opaque,
             .presentMode = presentMode,
         };
@@ -639,17 +683,6 @@ GpuHelper::CreateTask::CreateAdapter()
             .featureLevel = wgpu::FeatureLevel::Core,
             .powerPreference = wgpu::PowerPreference::HighPerformance,
             .forceFallbackAdapter = false,
-#if defined(_WIN32)
-            .backendType = wgpu::BackendType::Vulkan,
-    //.backendType = wgpu::BackendType::D3D12,
-#elif defined(__APPLE__)
-            .backendType = wgpu::BackendType::Metal,
-#elif defined(__EMSCRIPTEN__)
-            .backendType = wgpu::BackendType::WebGPU,
-#else
-            .backendType = wgpu::BackendType::Vulkan,
-#endif
-            .compatibleSurface = m_Surface,
         };
 
     m_Instance.RequestAdapter(&options,
@@ -669,17 +702,8 @@ GpuHelper::CreateTask::FinalizeAdapter()
 
     m_Adapter = wgpu::Adapter::Acquire(*m_AdapterRequestData.Result);
 
-    for(const auto& feature : kRequiredFeatures)
-    {
-        const bool supported = m_Adapter.HasFeature(feature.first);
-        MLG_CHECK(supported, "GPU feature not supported: {}", feature.second);
-    }
-
-    wgpu::AdapterInfo adapterInfo;
-    m_Adapter.GetInfo(&adapterInfo);
     MLG_INFO("Selected adapter:");
-    DumpAdapterInfo(adapterInfo);
-
+    DumpAdapterInfo(m_Adapter);
     DumpAdapterFeatures(m_Adapter);
 
     return Result<>::Ok;
@@ -692,34 +716,17 @@ GpuHelper::CreateTask::CreateDevice()
 
     MLG_INFO("Creating device...");
 
-#ifndef __EMSCRIPTEN__
-    const char* const enabledToggles[] = { //"skip_validation",
-        //"disable_robustness",
-        //"allow_unsafe_apis", // Required for MultiDrawIndirect
-        //"backend_validation",
-        ""
-    };
+    constexpr std::pair<wgpu::FeatureName, const char*> kRequiredFeatures[] = //
+        {
+            { wgpu::FeatureName::CoreFeaturesAndLimits, "CoreFeaturesAndLimits" },
+            //{wgpu::FeatureName::IndirectFirstInstance, "IndirectFirstInstance"},
+            //{wgpu::FeatureName::MultiDrawIndirect, "MultiDrawIndirect"},
+            { wgpu::FeatureName::TextureCompressionBC, "TextureCompressionBC" },
+            { wgpu::FeatureName::TextureCompressionASTC, "TextureCompressionASTC" },
+        };
 
-    // const char* disabledToggles[] =
-    //{
-    //     "lazy_clear_resource_on_first_use",
-    // };
-
-    wgpu::DawnTogglesDescriptor toggles;
-    toggles.enabledToggleCount = std::size(enabledToggles);
-    toggles.enabledToggles = &enabledToggles[0];
-    // toggles.disabledToggleCount = std::size(disabledToggles);
-    // toggles.disabledToggles = disabledToggles;
-#endif
-
-    InplaceVector<wgpu::FeatureName, std::size(kRequiredFeatures) + std::size(kDesiredFeatures)>
-        requiredFeatures;
+    InplaceVector<wgpu::FeatureName, std::size(kRequiredFeatures)> requiredFeatures;
     for(const auto [feature, name] : kRequiredFeatures)
-    {
-        requiredFeatures.emplace_back(feature);
-    }
-
-    for(const auto [feature, name] : kDesiredFeatures)
     {
         if(m_Adapter.HasFeature(feature))
         {
@@ -738,9 +745,6 @@ GpuHelper::CreateTask::CreateDevice()
     wgpu::DeviceDescriptor deviceDesc //
         {
             {
-#ifndef __EMSCRIPTEN__
-    //.nextInChain = &toggles,
-#endif
                 .nextInChain = nullptr,
                 .label = "MainDevice",
                 .requiredFeatureCount = requiredFeatures.size(),
@@ -1114,7 +1118,7 @@ EnumerateAdapters()
 }
 
 void
-DumpAdapterInfo(const WGPUAdapterInfo&)
+DumpAdapterInfo(const wgpu::Adapter&)
 {
 }
 
@@ -1125,19 +1129,19 @@ DumpDawnToggles(const wgpu::Device&)
 #else
 
 const char*
-GetBackendTypeString(const WGPUBackendType backendType)
+GetBackendTypeString(const wgpu::BackendType backendType)
 {
     switch(backendType)
     {
-        case WGPUBackendType_D3D11:
+        case wgpu::BackendType::D3D11:
             return "D3D11";
-        case WGPUBackendType_D3D12:
+        case wgpu::BackendType::D3D12:
             return "D3D12";
-        case WGPUBackendType_Metal:
+        case wgpu::BackendType::Metal:
             return "Metal";
-        case WGPUBackendType_Vulkan:
+        case wgpu::BackendType::Vulkan:
             return "Vulkan";
-        case WGPUBackendType_WebGPU:
+        case wgpu::BackendType::WebGPU:
             return "WebGPU";
         default:
             return "Unknown";
@@ -1145,15 +1149,15 @@ GetBackendTypeString(const WGPUBackendType backendType)
 }
 
 const char*
-GetAdapterTypeString(const WGPUAdapterType adapterType)
+GetAdapterTypeString(const wgpu::AdapterType adapterType)
 {
     switch(adapterType)
     {
-        case WGPUAdapterType_DiscreteGPU:
+        case wgpu::AdapterType::DiscreteGPU:
             return "Discrete GPU";
-        case WGPUAdapterType_IntegratedGPU:
+        case wgpu::AdapterType::IntegratedGPU:
             return "Integrated GPU";
-        case WGPUAdapterType_CPU:
+        case wgpu::AdapterType::CPU:
             return "CPU";
         default:
             return "Unknown";
@@ -1172,21 +1176,17 @@ EnumerateAdapters()
     size_t count = 0;
     for(const dawn::native::Adapter& a : adapters)
     {
-        WGPUAdapter adapter = a.Get();
-
-        WGPUAdapterInfo info{ .adapterType = WGPUAdapterType_Unknown };
-        wgpuAdapterGetInfo(adapter, &info);
-
         MLG_INFO("Adapter {}:", count++);
-        DumpAdapterInfo(info);
-
-        wgpuAdapterInfoFreeMembers(info);
+        DumpAdapterInfo(a.Get());
     }
 }
 
 void
-DumpAdapterInfo(const WGPUAdapterInfo& adapterInfo)
+DumpAdapterInfo(const wgpu::Adapter& adapter)
 {
+    wgpu::AdapterInfo adapterInfo;
+    adapter.GetInfo(&adapterInfo);
+
     MLG_DEBUG("  Vendor: {}", std::string_view(adapterInfo.vendor.data, adapterInfo.vendor.length));
     MLG_DEBUG("  Architecture: {}",
         std::string_view(adapterInfo.architecture.data, adapterInfo.architecture.length));
