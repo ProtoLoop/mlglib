@@ -197,7 +197,7 @@ void
 System::ProcessEvents()
 {
     GetGpuHelper().GetInstance().ProcessEvents();
-    GetFileFetcher().ProcessCompletions();
+    GetFileFetcher().Tick();
 
     m_Impl->m_FocusEvent = FocusEvent::None;
     m_Impl->m_WindowStateEvent = WindowStateEvent::None;

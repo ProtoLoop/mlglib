@@ -143,6 +143,16 @@ RelativeFilePath::ReplaceExtension(const std::string_view newExtension) const
     return RelativeFilePath::Create(resultPath);
 }
 
+void
+RelativeFilePath::NormalizePath(std::span<const char> src, std::span<char> dst)
+{
+    MLG_ABORTIF(src.size() >= dst.size());
+
+    std::ranges::copy(src, dst.begin());
+    dst[src.size()] = '\0';
+    std::ranges::replace(dst.first(src.size()), '\\', '/');
+}
+
 /// DirectoryPath
 
 Result<DirectoryPath>
@@ -232,6 +242,16 @@ DirectoryPath::Join(const std::string_view file) const
     auto relativeFile = RelativeFilePath::Create(file);
     MLG_CHECK(relativeFile, "Failed to create relative file path: {}", file);
     return Join(*relativeFile);
+}
+
+void
+DirectoryPath::NormalizePath(std::span<const char> src, std::span<char> dst)
+{
+    MLG_ABORTIF(src.size() >= dst.size());
+
+    std::ranges::copy(src, dst.begin());
+    dst[src.size()] = '\0';
+    std::ranges::replace(dst.first(src.size()), '\\', '/');
 }
 
 /// FilePath

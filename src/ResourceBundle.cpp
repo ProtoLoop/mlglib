@@ -1544,10 +1544,10 @@ ResourceBundle::LoadTask::Take()
 Result<>
 ResourceBundle::LoadTask::OnStart()
 {
-    auto fetchRequestId = m_FileFetcher->Fetch(m_FilePath);
-    MLG_CHECK(fetchRequestId, "Failed to fetch file: {}", m_FilePath);
-
-    m_FetchRequestId = *fetchRequestId;
+    MLG_TRY_ASSIGN(m_FetchRequest,
+        m_FileFetcher->Fetch(m_FilePath),
+        "Failed to fetch file: {}",
+        m_FilePath);
 
     return Result<>::Ok;
 }
@@ -1555,14 +1555,14 @@ ResourceBundle::LoadTask::OnStart()
 void
 ResourceBundle::LoadTask::OnUpdate()
 {
-    if(!m_FileFetcher->IsPending(m_FetchRequestId))
+    if(!m_FetchRequest->IsPending())
     {
         MLG_DEFER
         {
             SetComplete();
         };
 
-        auto fetchedData = m_FileFetcher->Take(m_FetchRequestId);
+        auto fetchedData = m_FetchRequest->TakeData();
         if(!fetchedData)
         {
             MLG_ERROR("Failed to take fetched data");

@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <limits>
 #include <numbers>
+#include <SDL3/SDL_assert.h>
 
 // NOLINTBEGIN(readability-magic-numbers,cppcoreguidelines-avoid-magic-numbers)
 
@@ -38,6 +39,33 @@ ExpectMat44Near(const glm::mat4x4& actual, const glm::mat4x4& expected, float ep
         }
     }
 }
+
+/// Lets failure-path tests check the Result after MLG_CHECK reports an assertion.
+class IgnoreTrsAssertions final
+{
+public:
+    IgnoreTrsAssertions()
+        : m_PreviousHandler(SDL_GetAssertionHandler(&m_PreviousUserData))
+    {
+        SDL_SetAssertionHandler(&Ignore, nullptr);
+    }
+
+    ~IgnoreTrsAssertions() { SDL_SetAssertionHandler(m_PreviousHandler, m_PreviousUserData); }
+
+    IgnoreTrsAssertions(const IgnoreTrsAssertions&) = delete;
+    IgnoreTrsAssertions& operator=(const IgnoreTrsAssertions&) = delete;
+    IgnoreTrsAssertions(IgnoreTrsAssertions&&) = delete;
+    IgnoreTrsAssertions& operator=(IgnoreTrsAssertions&&) = delete;
+
+private:
+    static SDL_AssertState SDLCALL Ignore(const SDL_AssertData*, void*)
+    {
+        return SDL_ASSERTION_IGNORE;
+    }
+
+    void* m_PreviousUserData{ nullptr };
+    SDL_AssertionHandler m_PreviousHandler{ nullptr };
+};
 } // namespace
 
 TEST(TrsTransformf, DefaultConstruction)
@@ -139,6 +167,8 @@ TEST(TrsTransformf, FromMatrix_NegativeScaleRoundTrip)
 
 TEST(TrsTransformf, FromMatrix_RejectsZeroScale)
 {
+    const IgnoreTrsAssertions ignoreAssertions;
+
     for(glm::vec3::length_type axis = 0; axis < 3; ++axis)
     {
         SCOPED_TRACE(axis);
@@ -150,6 +180,8 @@ TEST(TrsTransformf, FromMatrix_RejectsZeroScale)
 
 TEST(TrsTransformf, FromMatrix_RejectsNonFiniteBasisLengths)
 {
+    const IgnoreTrsAssertions ignoreAssertions;
+
     const float invalidScales[] = {
         std::numeric_limits<float>::infinity(),
         std::numeric_limits<float>::quiet_NaN(),

@@ -162,15 +162,15 @@ TextureLoader::OnUpdate()
             }
             else
             {
-                m_FetchRequestId = *fetchResult;
+                m_FetchRequest = std::move(*fetchResult);
                 m_Stage = Stage::FetchingFile;
             }
             break;
 
         case Stage::FetchingFile:
-            if(!m_FileFetcher->IsPending(m_FetchRequestId))
+            if(!m_FetchRequest->IsPending())
             {
-                auto fetchedData = m_FileFetcher->Take(m_FetchRequestId);
+                auto fetchedData = m_FetchRequest->TakeData();
 
                 if(!fetchedData)
                 {

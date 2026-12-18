@@ -368,7 +368,7 @@ private:
 
     FilePath m_FilePath;
     FileFetcher* m_FileFetcher{ nullptr };
-    FetchRequestId m_FetchRequestId;
+    FetchRequestPtr m_FetchRequest;
     Result<ResourceBundle> m_Result;
 };
 

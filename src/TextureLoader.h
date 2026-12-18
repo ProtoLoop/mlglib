@@ -127,7 +127,7 @@ private:
     FileFetcher* m_FileFetcher{ nullptr };
     ThreadPool* m_ThreadPool{ nullptr };
     FilePath m_Path;
-    FetchRequestId m_FetchRequestId;
+    FetchRequestPtr m_FetchRequest;
     std::variant<std::monostate, Ktx2Container, StbContainer> m_Container;
     std::optional<GpuTextureStagingBuffer> m_StagingBuffer;
     wgpu::Texture m_Texture{ nullptr };

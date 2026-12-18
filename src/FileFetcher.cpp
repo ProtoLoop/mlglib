@@ -1,401 +1,334 @@
 #include "FileFetcher.h"
 
-#include "Defer.h"
-#include "Log.h"
+#include <mutex>
 
-#include <cstdint>
-#include <memory>
-#include <SDL3/SDL_asyncio.h>
-#include <SDL3/SDL_error.h>
-#include <utility>
+#ifdef __EMSCRIPTEN__
+#include "Shortcuts.h"
+
+#include <emscripten/fetch.h>
+#include <limits>
+#else
+
+#include <cerrno>
+#include <cstdio>
+#endif
 
 namespace
 {
-constexpr size_t kBucketSize = 256;
+class FileCloser
+{
+public:
+    void operator()(std::FILE* file) const
+    {
+        if(file)
+        {
+            // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+            std::fclose(file);
+        }
+    }
+};
+using FilePtr = std::unique_ptr<std::FILE, FileCloser>;
+} // namespace
+
+/// ReleaseFetcher
+
+void
+ReleaseFetcher::operator()(FileFetchRequest* rqst) const
+{
+    if(rqst)
+    {
+        // Shouldn't be able to release more than once.
+        MLG_ASSERT(!rqst->m_Released, "Request has already been released");
+        rqst->m_Released = true;
+    }
 }
 
-FileFetcher::Request::~Request()
+/// FileFetchRequest
+
+FileFetchRequest::~FileFetchRequest()
 {
-    MLG_ASSERT(Stage::None == m_Stage || !IsPending(), "Request destroyed while still pending");
-    MLG_ASSERT(!m_AsyncIO, "Request destroyed with active SDL_AsyncIO");
+#ifdef __EMSCRIPTEN__
+    if(m_Fetch)
+    {
+        // Clear the userData so onError or onSuccess won't access it
+        // if closing the fetch triggers those callbacks.
+        m_Fetch->userData = nullptr;
+        emscripten_fetch_close(m_Fetch);
+        m_Fetch = nullptr;
+    }
+#endif
+}
+
+Result<std::span<const std::byte>>
+FileFetchRequest::BorrowData() const
+{
+    MLG_CHECK(!IsPending(), "Request is still pending");
+    MLG_CHECK(m_Status != Status::Taken, "Data has already been taken");
+    MLG_CHECK(m_Status == Status::Succeeded, "Request did not succeed");
+
+#ifdef __EMSCRIPTEN__
+    MLG_CHECK(m_Fetch, "Fetch object is null");
+    MLG_CHECK(m_Fetch->numBytes <= std::numeric_limits<size_t>::max(),
+        "Data size exceeds maximum allowed size");
+
+    return std::span(recast<const std::byte*>(m_Fetch->data), scast<size_t>(m_Fetch->numBytes));
+#else
+
+    return std::span<const std::byte>(m_Data);
+#endif
+}
+
+Result<std::vector<std::byte>>
+FileFetchRequest::TakeData()
+{
+    MLG_CHECK(!IsPending(), "Request is still pending");
+    MLG_CHECK(m_Status != Status::Taken, "Data has already been taken");
+    MLG_CHECK(m_Status == Status::Succeeded, "Request did not succeed");
+
+    std::vector<std::byte> data;
+
+#ifdef __EMSCRIPTEN__
+    MLG_CHECK(m_Fetch, "Fetch object is null");
+    MLG_CHECK(m_Fetch->numBytes <= std::numeric_limits<size_t>::max(),
+        "Data size exceeds maximum allowed size");
+
+    const std::span sp =
+        std::span(recast<const std::byte*>(m_Fetch->data), scast<size_t>(m_Fetch->numBytes));
+
+    data.assign(sp.begin(), sp.end());
+
+    emscripten_fetch_close(m_Fetch);
+    m_Fetch = nullptr;
+#else
+
+    data = std::move(m_Data);
+
+#endif
+
+    m_Status = Status::Taken;
+    return std::move(data);
+}
+
+/// FileFetcher
+
+FileFetcher::FileFetcher()
+{
+    for(size_t i = 0; i < m_RequestHeap.capacity(); ++i)
+    {
+        m_RequestHeap.emplace_back();
+    }
+
+#ifndef __EMSCRIPTEN__
+    for(size_t i = 0; i < kThreadPoolSize; ++i)
+    {
+        m_ThreadPool.emplace_back(&FileFetcher::Worker, this);
+    }
+#endif
 }
 
 FileFetcher::~FileFetcher()
 {
-    if(!m_IoQueue)
+    // Make sure all pending and completed requests have been released before destruction.
+
+#ifndef __EMSCRIPTEN__
+
     {
-        return;
+        const std::scoped_lock lock(m_QueueMutex);
+        m_Stop = true;
+        m_WorkerCV.notify_all();
     }
 
-    ProcessCompletions();
+    m_ThreadPool.clear();
 
-    RequestWrapper* allocatedRequests = nullptr;
-
-    for(auto& bucket : m_RequestPool)
+    while(!m_RequestQueue.empty())
     {
-        for(auto& wrapper : bucket)
+        auto* request = m_RequestQueue.front();
+        m_RequestQueue.pop();
+        MLG_ASSERT(request->m_Released, "Request has not been released");
+        request->m_Status = FileFetchRequest::Status::Failed;
+    }
+
+#endif
+
+    for(auto& request : m_RequestHeap)
+    {
+        MLG_ASSERT(request.m_Released, "Request has not been released");
+    }
+}
+
+Result<FetchRequestPtr>
+FileFetcher::Fetch(const FilePath& path)
+{
+    MLG_INFO("Fetching: {}", path);
+
+    auto it = std::ranges::find_if(m_RequestHeap,
+        [](const FileFetchRequest& r)
+        { return r.m_Released && r.m_Status == FileFetchRequest::Status::None; });
+
+    MLG_CHECK(it != m_RequestHeap.end(), "Request pool exhausted");
+
+    FileFetchRequest& request = *it;
+
+    MLG_ASSERT(request.m_Released, "Request has not been released");
+
+#ifdef __EMSCRIPTEN__
+
+    // Strip leading slashes from the path
+    std::string_view localPath = path;
+
+    while(!localPath.empty() && (localPath.front() == '/' || localPath.front() == '\\'))
+    {
+        localPath.remove_prefix(1);
+    }
+
+    const InlineString<FilePath::kMaxLength> localPathStr(localPath);
+
+    emscripten_fetch_attr_t attr;
+    emscripten_fetch_attr_init(&attr);
+    std::ranges::copy("GET", std::begin(attr.requestMethod));
+    attr.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY;
+    attr.onsuccess = FileFetcher::onSuccess;
+    attr.onerror = FileFetcher::onError;
+    attr.userData = &request;
+
+    request.m_Fetch = emscripten_fetch(&attr, localPathStr.c_str());
+    MLG_CHECK(request.m_Fetch, "Failed to initiate fetch");
+
+    request.m_Path = localPath;
+    request.m_Status = FileFetchRequest::Status::Pending;
+    request.m_Released = false;
+
+#else
+
+    request.m_Path = std::string_view(path);
+    request.m_Status = FileFetchRequest::Status::Pending;
+    request.m_Released = false;
+
+    const std::scoped_lock lock(m_QueueMutex);
+
+    m_RequestQueue.push(&request);
+
+    m_WorkerCV.notify_one();
+
+#endif // __EMSCRIPTEN__
+
+    return FetchRequestPtr(&request);
+}
+
+void
+FileFetcher::Tick()
+{
+    for(auto& request : m_RequestHeap)
+    {
+        if(request.m_Released && !request.IsPending())
         {
-            if(wrapper.m_Request)
+#ifdef __EMSCRIPTEN__
+            if(request.m_Fetch)
             {
-                if(wrapper.m_Request->IsPending())
-                {
-                    SetFailed(wrapper.m_RequestId);
-                    Close(wrapper.m_RequestId);
-                }
-                wrapper.m_Next = allocatedRequests;
-                allocatedRequests = &wrapper;
+                emscripten_fetch_close(request.m_Fetch);
+                request.m_Fetch = nullptr;
             }
+#else
+            // Release the memory held by the data vector
+            auto bye = std::move(request.m_Data);
+#endif
+
+            request.m_Path = std::string_view{};
+            request.m_Status = FileFetchRequest::Status::None;
         }
     }
-
-    SDL_SignalAsyncIOQueue(m_IoQueue);
-    SDL_DestroyAsyncIOQueue(m_IoQueue);
-
-    while(allocatedRequests)
-    {
-        RequestWrapper* wrapper = allocatedRequests;
-        allocatedRequests = allocatedRequests->m_Next;
-        wrapper->m_Next = nullptr;
-        FreeRequest(wrapper);
-    }
-
-    m_IoQueue = nullptr;
-
-    MLG_ASSERT(m_AllocCount == 0, "FileFetcher destroyed with outstanding allocations");
 }
 
-Result<FetchRequestId>
-FileFetcher::Fetch(const FilePath& filePath)
-{
-    MLG_CHECK(EnsureIoQueue());
-
-    auto wrapperResult = AllocateRequest(filePath);
-    MLG_CHECK(wrapperResult, "Failed to allocate request buffer for file: {}", filePath);
-
-    RequestWrapper* wrapper = *wrapperResult;
-
-    Request& request = *wrapper->m_Request;
-
-    MLG_ASSERT(Request::Stage::None == request.m_Stage);
-    MLG_ASSERT(!request.m_AsyncIO);
-
-    request.m_Stage = Request::Stage::Pending;
-
-    // Free resources if we early exit due to an error.
-    auto freeRequest = MLG_MAKE_DEFERRED
-    {
-        SetFailed(wrapper->m_RequestId);
-
-        Close(wrapper->m_RequestId);
-
-        FreeRequest(wrapper);
-    };
-
-    request.m_AsyncIO = SDL_AsyncIOFromFile(filePath.c_str(), "r");
-    MLG_CHECK(request.m_AsyncIO,
-        "Failed to create SDL Async IO for file: {}, error: {}",
-        request.m_DiagFilePath,
-        SDL_GetError());
-
-    const Sint64 fileSize = SDL_GetAsyncIOSize(request.m_AsyncIO);
-    MLG_CHECK(fileSize >= 0,
-        "Failed to get file size for file: {}, error: {}",
-        request.m_DiagFilePath,
-        SDL_GetError());
-
-    MLG_CHECK(fileSize > 0, "File size is zero for file: {}", request.m_DiagFilePath);
-
-    MLG_CHECK(std::in_range<size_t>(fileSize),
-        "File size {} exceeds maximum supported size for file: {}",
-        fileSize,
-        request.m_DiagFilePath);
-
-    const size_t fileSizeBytes = static_cast<size_t>(fileSize);
-
-    if(request.m_BytesRequested == 0)
-    {
-        request.m_BytesRequested = fileSizeBytes;
-    }
-    else
-    {
-        MLG_CHECK(request.m_BytesRequested <= fileSizeBytes,
-            "Requested byte count {} exceeds file size {} for file: {}",
-            request.m_BytesRequested,
-            fileSizeBytes,
-            request.m_DiagFilePath);
-    }
-
-    if(request.m_Data.size() < request.m_BytesRequested)
-    {
-        request.m_Data.resize(request.m_BytesRequested);
-    }
-
-    MLG_CHECK(IssueRead(*wrapper));
-
-    // We're returning successfully - cancel the deferrals.
-    freeRequest.release();
-
-    return wrapper->m_RequestId;
-}
-
-bool
-FileFetcher::IsPending(const FetchRequestId requestId) const
-{
-    const RequestWrapper* wrapper = GetRequest(requestId);
-    return MLG_VERIFY(wrapper) && wrapper->m_Request->IsPending();
-}
-
-Result<std::vector<std::byte>>
-FileFetcher::Take(const FetchRequestId requestId)
-{
-    RequestWrapper* wrapper = GetRequest(requestId);
-    MLG_CHECK(wrapper, "Invalid request ID");
-
-    // Check if still pending BEFORE scheduling the FreeRequest to ensure we don't free an active
-    // request.
-    MLG_CHECK(!wrapper->m_Request->IsPending(),
-        "Request is still pending for file: {}",
-        wrapper->m_Request->m_DiagFilePath);
-
-    MLG_DEFER
-    {
-        FreeRequest(wrapper);
-    };
-
-    MLG_CHECK(wrapper->m_Request->Succeeded(),
-        "Request did not succeed for file: {}",
-        wrapper->m_Request->m_DiagFilePath);
-
-    return std::move(wrapper->m_Request->m_Data);
-}
+#ifdef __EMSCRIPTEN__
 
 void
-FileFetcher::ProcessCompletions()
+FileFetcher::onSuccess(emscripten_fetch_t* fetch)
 {
-    if(!m_IoQueue)
+    FileFetchRequest* request = static_cast<FileFetchRequest*>(fetch->userData);
+    if(request == nullptr)
     {
+        // request is null in the case where the request dtor was called
+        // and the fetch was closed.
         return;
     }
 
-    SDL_AsyncIOOutcome outcome;
-    while(SDL_GetAsyncIOResult(m_IoQueue, &outcome))
+    MLG_INFO("Fetched: {}", request->GetPath());
+
+    request->m_Status = FileFetchRequest::Status::Succeeded;
+}
+
+void
+FileFetcher::onError(emscripten_fetch_t* fetch)
+{
+    FileFetchRequest* request = static_cast<FileFetchRequest*>(fetch->userData);
+    if(request == nullptr)
     {
-        if(outcome.type != SDL_ASYNCIO_TASK_READ && outcome.type != SDL_ASYNCIO_TASK_CLOSE)
+        // request is null in the case where the request dtor was called
+        // and the fetch was closed.
+        return;
+    }
+
+    MLG_INFO("Fetch failed: {} - HTTP {}", request->GetPath(), fetch->status);
+
+    request->m_Status = FileFetchRequest::Status::Failed;
+}
+
+#else // __EMSCRIPTEN__
+
+void
+FileFetcher::Worker(FileFetcher* fetcher)
+{
+    auto pred = [fetcher] { return fetcher->m_Stop || !fetcher->m_RequestQueue.empty(); };
+
+    while(true)
+    {
+        FileFetchRequest* request = nullptr;
+
         {
-            MLG_ERROR("Received unexpected SDL Async IO completion of type: {}",
-                static_cast<int>(outcome.type));
-            continue;
+            std::unique_lock<std::mutex> lock(fetcher->m_QueueMutex);
+
+            fetcher->m_WorkerCV.wait(lock, pred);
+
+            if(fetcher->m_Stop)
+            {
+                break;
+            }
+
+            request = fetcher->m_RequestQueue.front();
+            fetcher->m_RequestQueue.pop();
         }
 
-        if(outcome.type == SDL_ASYNCIO_TASK_CLOSE)
-        {
-            continue;
-        }
-
-        RequestWrapper* wrapper = static_cast<RequestWrapper*>(outcome.userdata);
-        MLG_ABORTIF(wrapper == nullptr, "Received SDL Async IO completion with null userdata");
-
-        switch(outcome.result)
-        {
-            case SDL_ASYNCIO_COMPLETE:
-                wrapper->m_Request->m_BytesRead += static_cast<size_t>(outcome.bytes_transferred);
-                if(wrapper->m_Request->m_BytesRead >= wrapper->m_Request->m_BytesRequested)
-                {
-                    SetSucceeded(wrapper->m_RequestId);
-                    Close(wrapper->m_RequestId);
-                }
-                else if(wrapper->m_Request->m_ReadAttempts >= kMaxReadAttempts
-                    || !IssueRead(*wrapper))
-                {
-                    SetFailed(wrapper->m_RequestId);
-                    Close(wrapper->m_RequestId);
-                }
-                break;
-            case SDL_ASYNCIO_FAILURE:
-                MLG_ERROR("Async IO {} failed for file: {}, error: {}",
-                    (outcome.type == SDL_ASYNCIO_TASK_READ ? "read" : "close"),
-                    wrapper->m_Request->m_DiagFilePath,
-                    SDL_GetError());
-
-                SetFailed(wrapper->m_RequestId);
-                Close(wrapper->m_RequestId);
-                break;
-            case SDL_ASYNCIO_CANCELED:
-                MLG_ERROR("Async IO {} canceled for file: {}",
-                    (outcome.type == SDL_ASYNCIO_TASK_READ ? "read" : "close"),
-                    wrapper->m_Request->m_DiagFilePath);
-                if(m_IoQueue)
-                {
-                    SetFailed(wrapper->m_RequestId);
-                    Close(wrapper->m_RequestId);
-                }
-                break;
-        }
+        request->m_Status = DoRead(*request) ? FileFetchRequest::Status::Succeeded
+                                             : FileFetchRequest::Status::Failed;
     }
 }
 
 Result<>
-FileFetcher::EnsureIoQueue() 
+FileFetcher::DoRead(FileFetchRequest& request)
 {
-    if(!m_IoQueue)
+    const FilePtr file(std::fopen(request.GetPath().c_str(), "rb"));
+    MLG_CHECK(file, "Failed to open file: {} - {}", request.GetPath(), std::strerror(errno));
+
+    std::vector<std::byte> result;
+    std::byte bytes[8192]; // NOLINT(readability-magic-numbers)
+
+    const std::span buffer(bytes);
+
+    for(; !std::feof(file.get());)
     {
-        m_IoQueue = SDL_CreateAsyncIOQueue();
-        MLG_CHECK(m_IoQueue, "Failed to create SDL Async IO queue");
+        const auto count = std::fread(buffer.data(), 1, buffer.size(), file.get());
+
+        MLG_CHECK(!std::ferror(file.get()),
+            "Failed to read file: {} - {}",
+            request.GetPath(),
+            std::strerror(errno));
+
+        result.append_range(buffer.first(count));
     }
+
+    request.m_Data = std::move(result);
 
     return Result<>::Ok;
 }
 
-Result<>
-FileFetcher::IssueRead(RequestWrapper& wrapper)
-{
-    MLG_CHECK(m_IoQueue, "FileFetcher::IssueRead called on invalid FileFetcher instance");
-
-    MLG_ASSERT(wrapper.m_Request->m_AsyncIO);
-
-    const size_t bytesToRead = wrapper.m_Request->m_BytesRequested - wrapper.m_Request->m_BytesRead;
-
-    MLG_CHECK(SDL_ReadAsyncIO(wrapper.m_Request->m_AsyncIO,
-                  &wrapper.m_Request->m_Data[wrapper.m_Request->m_BytesRead],
-                  wrapper.m_Request->m_BytesRead,
-                  bytesToRead,
-                  m_IoQueue,
-                  &wrapper),
-        "Failed to issue async load for file: {}, error: {}",
-        wrapper.m_Request->m_DiagFilePath,
-        SDL_GetError());
-
-    ++wrapper.m_Request->m_ReadAttempts;
-
-    return Result<>::Ok;
-}
-
-Result<FileFetcher::RequestWrapper*>
-FileFetcher::AllocateRequest(const FilePath& filePath)
-{
-    // Inside the request the relative path is only used for logging.
-    // Extract the file name from the full file path so we don't store the full path in the request.
-    const std::string_view fileName = filePath.GetFilename();
-    auto relativePath = RelativeFilePath::Create(fileName);
-    MLG_CHECK(relativePath, "Failed to create relative file path for: {}", fileName);
-
-    if(!m_FreeList)
-    {
-        m_RequestPool.emplace_back(kBucketSize);
-        m_AllocCount += kBucketSize;
-        for(RequestWrapper& wrapper : m_RequestPool.back())
-        {
-            wrapper.m_RequestId.m_Index = m_HeapSize++;
-
-            // Initialize the request ID to the next generation
-            // to avoid having the default-initialized request ID collide with a valid one.
-            wrapper.m_RequestId = wrapper.m_RequestId.GetNextGeneration();
-
-            // Call FreeRequest to add the buffer to the free list.
-            FreeRequest(&wrapper);
-        }
-    }
-
-    RequestWrapper* wrapper = m_FreeList;
-    m_FreeList = m_FreeList->m_Next;
-    wrapper->m_Next = nullptr;
-    void* p = static_cast<void*>(wrapper->m_Storage);
-    wrapper->m_Request = std::construct_at(static_cast<Request*>(p), *relativePath);
-
-    ++m_AllocCount;
-    return wrapper;
-}
-
-void
-FileFetcher::FreeRequest(RequestWrapper* wrapper)
-{
-    if(wrapper)
-    {
-        MLG_ASSERT(wrapper->m_Next == nullptr, "Request was already freed");
-
-        if(wrapper->m_Request)
-        {
-            MLG_ASSERT(!wrapper->m_Request->IsPending(),
-                "Cannot free a request that is still pending");
-
-            wrapper->m_Request->~Request();
-            wrapper->m_Request = nullptr;
-        }
-
-        wrapper->m_RequestId = wrapper->m_RequestId.GetNextGeneration();
-
-        wrapper->m_Next = m_FreeList;
-        m_FreeList = wrapper;
-
-        MLG_ASSERT(m_AllocCount > 0, "Allocation count underflow");
-        --m_AllocCount;
-    }
-}
-
-void
-FileFetcher::SetSucceeded(const FetchRequestId requestId)
-{
-    const RequestWrapper* wrapper = GetRequest(requestId);
-    if(MLG_VERIFY(wrapper) && MLG_VERIFY(wrapper->m_Request->IsPending()))
-    {
-        wrapper->m_Request->m_Stage = FileFetcher::Request::Stage::Succeeded;
-    }
-}
-
-void
-FileFetcher::SetFailed(const FetchRequestId requestId)
-{
-    const RequestWrapper* wrapper = GetRequest(requestId);
-    if(MLG_VERIFY(wrapper) && MLG_VERIFY(wrapper->m_Request->IsPending()))
-    {
-        wrapper->m_Request->m_Stage = FileFetcher::Request::Stage::Failed;
-    }
-}
-
-void
-FileFetcher::Close(const FetchRequestId requestId)
-{
-    const RequestWrapper* wrapper = GetRequest(requestId);
-    if(MLG_VERIFY(wrapper) && MLG_VERIFY(!wrapper->m_Request->IsPending()))
-    {
-        if(wrapper->m_Request->m_AsyncIO)
-        {
-            const bool closed =
-                SDL_CloseAsyncIO(wrapper->m_Request->m_AsyncIO, false, m_IoQueue, nullptr);
-            wrapper->m_Request->m_AsyncIO = nullptr;
-            MLG_ABORTIF(!closed, "Failed to close SDL_AsyncIO");
-        }
-    }
-}
-
-FileFetcher::RequestWrapper*
-FileFetcher::GetRequest(const FetchRequestId requestId)
-{
-    if(!MLG_VERIFY(requestId.m_Index < m_HeapSize))
-    {
-        return nullptr;
-    }
-
-    const uint32_t bucket = requestId.m_Index / kBucketSize;
-    const uint32_t indexInBucket = requestId.m_Index % kBucketSize;
-
-    if(!MLG_VERIFY(bucket < m_RequestPool.size())
-        || !MLG_VERIFY(indexInBucket < m_RequestPool[bucket].size()))
-    {
-        return nullptr;
-    }
-
-    RequestWrapper* wrapper = &m_RequestPool[bucket][indexInBucket];
-    if(!MLG_VERIFY(wrapper->m_RequestId == requestId))
-    {
-        return nullptr;
-    }
-
-    return wrapper;
-}
-
-const FileFetcher::RequestWrapper*
-FileFetcher::GetRequest(const FetchRequestId requestId) const
-{
-    return const_cast<FileFetcher*>(this)->GetRequest(requestId); // NOLINT(cppcoreguidelines-pro-type-const-cast)
-}
+#endif // __EMSCRIPTEN__

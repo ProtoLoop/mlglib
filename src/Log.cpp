@@ -5,14 +5,13 @@
 
 #include <cstdlib>
 #include <mutex>
-#include <SDL3/SDL_init.h>
-#include <SDL3/SDL_messagebox.h>
 #include <span>
 #include <spdlog/sinks/dist_sink.h>
 #include <spdlog/sinks/msvc_sink.h>
 #include <spdlog/sinks/ringbuffer_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
+#include <string>
 #include <string_view>
 
 #if defined(_WIN32)
@@ -21,7 +20,6 @@
 #elif defined(__linux__)
 #include <fstream>
 #include <sstream>
-#include <string>
 #elif defined(__APPLE__)
 #include <sys/sysctl.h>
 #include <sys/types.h>
@@ -396,45 +394,7 @@ Log::IsDebuggerAttached()
 #endif
 }
 
-bool
-Log::ShowAssertDialog(const char* message)
-{
-    const SDL_MessageBoxButtonData buttons[] //
-        {
-            {
-                .flags = SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT
-                    | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,
-                .buttonID = 0,
-                .text = "Continue",
-            },
-            {
-                .flags = 0,
-                .buttonID = 1,
-                .text = "Break",
-            },
-        };
-
-    const SDL_MessageBoxData dialog //
-        {
-            .flags = SDL_MESSAGEBOX_ERROR,
-            .window = nullptr,
-            .title = "Assertion failed",
-            .message = message,
-            .numbuttons = IsDebuggerAttached() ? 2 : 1,
-            .buttons = &buttons[0],
-            .colorScheme = nullptr,
-        };
-
-    int selected = -1;
-    if(!SDL_ShowMessageBox(&dialog, &selected))
-    {
-        return true;
-    }
-
-    return selected == 1;
-}
-
-bool
+void
 Log::LogAssert(const char* expr, const std::source_location& srcLoc, std::string_view message)
 {
     char buffer[kMaxSizeofFormatBuffer];
@@ -448,26 +408,6 @@ Log::LogAssert(const char* expr, const std::source_location& srcLoc, std::string
     buffer[length] = '\0';
 
     GetAssertLogger().Log(Log::Level::Error, srcLoc, std::string_view(&buffer[0], length));
-
-    // Let the macro attempt a debugger break on worker threads or when a debugger is attached.
-    if(!SDL_IsMainThread() || IsDebuggerAttached())
-    {
-        return true;
-    }
-
-    const std::string_view relativeFile = GetRelativePath(srcLoc.file_name());
-    const auto result2 = fmt::format_to_n(&buffer[0],
-        sizeof(buffer) - 1,
-        "Assertion failed: {} : {} ({}:{})",
-        expr,
-        message,
-        relativeFile,
-        srcLoc.line());
-
-    const size_t length2 = result2.size < sizeof(buffer) ? result2.size : sizeof(buffer) - 1;
-    buffer[length2] = '\0';
-
-    return ShowAssertDialog(&buffer[0]);
 }
 
 void

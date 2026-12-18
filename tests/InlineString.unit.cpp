@@ -46,6 +46,13 @@ TEST(InlineString, ConstructsAtExactCapacity)
     ExpectInlineString(value, "hello");
 }
 
+TEST(InlineString, TruncatesNonTerminatedArrayAtCapacity)
+{
+    const char source[] = { 'a', 'b', 'c', 'd' };
+    const InlineString<3> value(source);
+    ExpectInlineString(value, "abc");
+}
+
 TEST(InlineString, AssignsAtExactCapacity)
 {
     InlineString<5> value("a");

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <span>
 #include <spdlog/fmt/fmt.h>
 #include <string_view>
 
@@ -56,12 +57,13 @@ public:
     }
 
     template<size_t M>
-        requires(M <= N)
+        requires(M <= N + 1)
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
     constexpr explicit InlineString(const char (&value)[M])
         : m_Chars{}
     {
-        for(size_t i = 0; i < M && '\0' != value[i]; ++i)
+        constexpr size_t limit = (M < N) ? M : N;
+        for(size_t i = 0; i < limit && '\0' != value[i]; ++i)
         {
             m_Chars[i] = value[i];
             ++m_Length;
@@ -140,6 +142,12 @@ public:
 
     // NOLINTNEXTLINE(google-explicit-constructor)
     constexpr operator std::string_view() const { return std::string_view(&m_Chars[0], m_Length); }
+
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    constexpr operator std::span<const char>() const noexcept
+    {
+        return std::span<const char>(&m_Chars[0], m_Length);
+    }
 
     friend auto operator<=>(const InlineString& a, const InlineString& b)
     {

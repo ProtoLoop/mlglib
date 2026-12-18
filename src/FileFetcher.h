@@ -1,153 +1,130 @@
 #pragma once
 
+#include "Containers.h"
 #include "FilePath.h"
+#include "InlineQueue.h"
 #include "Result.h"
 
-#include <cstdint>
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <thread>
 #include <vector>
 
-struct SDL_AsyncIO;
-struct SDL_AsyncIOQueue;
+#ifdef __EMSCRIPTEN__
+struct emscripten_fetch_t;
+#endif
 
-/// A unique ID representing a FileFetcher request.
-class FetchRequestId
+class FileFetcher;
+
+class FileFetchRequest
 {
 public:
-    constexpr FetchRequestId() = default;
+    FileFetchRequest() = default;
 
-    friend bool operator==(const FetchRequestId& lhs, const FetchRequestId& rhs) = default;
+    ~FileFetchRequest();
+    FileFetchRequest(const FileFetchRequest&) = delete;
+    FileFetchRequest& operator=(const FileFetchRequest&) = delete;
+    FileFetchRequest(FileFetchRequest&&) = delete;
+    FileFetchRequest& operator=(FileFetchRequest&&) = delete;
+
+    bool IsPending() const { return m_Status == Status::Pending; }
+
+    /// Borrows the fetched bytes without consuming the request.
+    /// Requires a successful request whose data has not been taken.
+    /// The returned span is valid until TakeData() succeeds or the request is released.
+    /// The FileFetcher must outlive the request and any use of the span.
+    Result<std::span<const std::byte>> BorrowData() const; // FIXME(KB) - implement borrowing semantics correctly
+
+    /// Returns independently owned bytes and consumes the request's data.
+    /// Requires a successful request whose data has not been taken.
+    /// Moves the native buffer, or copies the browser buffer and closes the fetch.
+    /// On success, any previous spans borrowed from GetData() become invalid.
+    /// On failure, leaves the request unchanged.
+    /// Does not release the request's pool slot. Release the FetchRequestPtr to do that.
+    Result<std::vector<std::byte>> TakeData();
 
 private:
     friend class FileFetcher;
+    friend class ReleaseFetcher;
 
-    FetchRequestId GetNextGeneration() const
+    const InlineString<FilePath::kMaxLength>& GetPath() const { return m_Path; }
+
+    enum class Status
     {
-        FetchRequestId next = *this;
-        ++next.m_Generation;
-        if(0 == next.m_Generation)
-        {
-            ++next.m_Generation;
-        }
+        None,
+        Pending,
+        Succeeded,
+        Failed,
+        Taken
+    };
 
-        return next;
-    }
+    InlineString<FilePath::kMaxLength> m_Path;
 
-    uint32_t m_Index{ 0 };
-    uint32_t m_Generation{ 0 };
+#ifdef __EMSCRIPTEN__
+    emscripten_fetch_t* m_Fetch{ nullptr };
+#else
+    std::vector<std::byte> m_Data;
+#endif
+    std::atomic<Status> m_Status{ Status::None };
+
+    // If true then there are no outstanding references to this request and it can be safely reused
+    // once it is no longer pending.
+    bool m_Released{ true };
 };
 
-/// A simple file fetcher that uses SDL's Async IO to read files asynchronously.
-/// Do not use simultaneously from multiple threads.  SDL's Async IO is thread-safe, but this class
-/// is not.
-class FileFetcher final
+// Custom deleter used with std::unique_ptr so we can allocate fetch requests from
+// a pool and still enforce ownership semantics.
+class ReleaseFetcher
 {
 public:
-    FileFetcher() = default;
+    void operator()(FileFetchRequest* rqst) const;
+};
+
+using FetchRequestPtr = std::unique_ptr<FileFetchRequest, ReleaseFetcher>;
+
+class FileFetcher
+{
+public:
+    FileFetcher();
     ~FileFetcher();
     FileFetcher(const FileFetcher&) = delete;
     FileFetcher& operator=(const FileFetcher&) = delete;
     FileFetcher(FileFetcher&&) = delete;
     FileFetcher& operator=(FileFetcher&&) = delete;
 
-    /// Initiates an asynchronous fetch for the specified file.
-    /// Returns a FetchRequestId that can be used to track the request.
-    Result<FetchRequestId> Fetch(const FilePath& filePath);
+    Result<FetchRequestPtr> Fetch(const FilePath& path);
 
-    /// Checks if the fetch request is still pending.
-    bool IsPending(const FetchRequestId requestId) const;
-
-    /// Retrieves the data for the fetch request once it has completed.
-    /// If the request is still pending, this will return a failure result.
-    /// If the request completed but failed to fetch the file, this will return a failure
-    /// result. If the request completed successfully, the data will be returned.
-    Result<std::vector<std::byte>> Take(const FetchRequestId requestId);
-
-    /// Processes pending asynchronous IO operations.  Must be called at least once per frame.
-    void ProcessCompletions();
+    /// Called periodically to process completed requests and perform any necessary cleanup.
+    void Tick();
 
 private:
-    /// The maximum number of read attempts before failing a request.
-    static constexpr uint32_t kMaxReadAttempts = 5;
 
-    class Request
-    {
-    public:
-        enum class Stage
-        {
-            None,
-            Pending,
-            Succeeded,
-            Failed,
-        };
+#ifdef __EMSCRIPTEN__
+    static void onSuccess(emscripten_fetch_t* fetch);
+    static void onError(emscripten_fetch_t* fetch);
+#endif
 
-        explicit Request(const RelativeFilePath& relativePath)
-            : m_DiagFilePath(relativePath)
-        {
-        }
-        ~Request();
-        Request(const Request&) = delete;
-        Request& operator=(const Request&) = delete;
-        Request(Request&&) = delete;
-        Request& operator=(Request&&) = delete;
+    static constexpr size_t kRequestHeapSize = 256;
+    static constexpr size_t kThreadPoolSize = 4;
 
-        bool IsPending() const { return m_Stage == Stage::Pending; }
-        bool Succeeded() const { return m_Stage == Stage::Succeeded; }
+    static void Worker(FileFetcher* fetcher);
 
-        SDL_AsyncIO* m_AsyncIO{ nullptr };
+    static Result<> DoRead(FileFetchRequest& request);
 
-        RelativeFilePath m_DiagFilePath; // Used only for logging
-        size_t m_BytesRequested{ 0 };
-        size_t m_BytesRead{ 0 };
-        std::vector<std::byte> m_Data;
-        uint32_t m_ReadAttempts{ 0 };
+    BoundedVector<FileFetchRequest> m_RequestHeap{ kRequestHeapSize };
 
-        Stage m_Stage{ Stage::None };
-    };
+    std::mutex m_QueueMutex;
 
-    /// Storage for a fetch request.
-    struct RequestWrapper
-    {
-        Request* m_Request{ nullptr };
-        RequestWrapper* m_Next{ nullptr };
+#ifndef __EMSCRIPTEN__
+    std::condition_variable m_WorkerCV;
+    bool m_Stop{ false };
 
-        FetchRequestId m_RequestId;
+    InlineVector<std::jthread, kThreadPoolSize> m_ThreadPool;
+    InlineQueue<FileFetchRequest*, kRequestHeapSize> m_RequestQueue;
+#endif
 
-        /// Storage for the Request object.
-        /// Structuring like this enables construction/destruction of the Request object in-place.
-        alignas(Request) char m_Storage[sizeof(Request)]{};
-    };
-
-    explicit FileFetcher(SDL_AsyncIOQueue* ioQueue)
-        : m_IoQueue(ioQueue)
-    {
-    }
-
-    /// Ensures the SDL IO queue is properly initialized.
-    Result<> EnsureIoQueue();
-
-    /// Issues a read request.  Multiple reads can be issued for the
-    /// same request until either the entire file has been read, a failure occurs,
-    /// or the maximum number of tries is reached.
-    Result<> IssueRead(RequestWrapper& wrapper);
-
-    Result<RequestWrapper*> AllocateRequest(const FilePath& filePath);
-
-    void FreeRequest(RequestWrapper* wrapper);
-
-    void SetSucceeded(const FetchRequestId requestId);
-
-    void SetFailed(const FetchRequestId requestId);
-
-    void Close(const FetchRequestId requestId);
-
-    RequestWrapper* GetRequest(const FetchRequestId requestId);
-
-    const RequestWrapper* GetRequest(const FetchRequestId requestId) const;
-
-    SDL_AsyncIOQueue* m_IoQueue{ nullptr };
-
-    uint32_t m_HeapSize{ 0 };
-    uint32_t m_AllocCount{ 0 };
-    std::vector<std::vector<RequestWrapper>> m_RequestPool;
-    RequestWrapper* m_FreeList{ nullptr };
 };

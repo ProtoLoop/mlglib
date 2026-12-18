@@ -109,7 +109,7 @@ LoadLevel(System& system, const FilePath& path)
 
     while(createTask->IsRunning())
     {
-        system.GetFileFetcher().ProcessCompletions();
+        system.GetFileFetcher().Tick();
         createTask->Update();
     }
 

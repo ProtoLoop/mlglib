@@ -449,6 +449,7 @@ set_source_files_properties(src/stb_image.cpp PROPERTIES SKIP_LINTING ON)
 
 if(EMSCRIPTEN)
   target_link_libraries(mlglib PUBLIC emdawnwebgpu_cpp)
+  target_link_options(mlglib INTERFACE "-sFETCH=1")
 else()
   target_link_libraries(mlglib PUBLIC webgpu_dawn)
 endif()

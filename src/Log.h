@@ -7,10 +7,6 @@
 #include <spdlog/fmt/fmt.h>
 #include <string_view>
 
-#if defined(__EMSCRIPTEN__)
-#include <emscripten.h>
-#endif
-
 /// Define MLG_LOGGER_NAME before including this header to create a logger with a specific name.
 /// Otherwise the default logger is used.
 /// Example:
@@ -39,18 +35,16 @@ public:
         Error
     };
 
-    /// Formats a message into the provided buffer and returns a string view of the formatted message.
-    /// If the formatted message exceeds the buffer size, it will be truncated and an ellipsis will be appended.
+    /// Formats a message into the provided buffer and returns a string view of the formatted
+    /// message. If the formatted message exceeds the buffer size, it will be truncated and an
+    /// ellipsis will be appended.
     template<size_t N, typename... Args>
     static std::string_view FormatToBuffer(
         char (&buffer)[N], fmt::format_string<Args...> fmtStr, Args&&... args)
     {
         static_assert(N >= 3, "Buffer size must be at least 3 to accommodate ellipsis.");
 
-        auto result = fmt::format_to_n(&buffer[0],
-            N,
-            fmtStr,
-            std::forward<Args>(args)...);
+        auto result = fmt::format_to_n(&buffer[0], N, fmtStr, std::forward<Args>(args)...);
 
         size_t formattedSize = result.size;
         if(formattedSize > N)
@@ -78,9 +72,8 @@ public:
         Logger(Logger&&) = delete;
         Logger& operator=(Logger&&) = delete;
 
-        void Log(const Level level,
-            const std::source_location& srcLoc,
-            const std::string_view message);
+        void Log(
+            const Level level, const std::source_location& srcLoc, const std::string_view message);
 
         template<typename... Args>
         void Log(const Level level,
@@ -118,21 +111,19 @@ public:
 
     static void PopPrefix();
 
-    /// Platform-specific check if a debugger is attached.
+    /// Returns false on platforms without native debugger detection, including Emscripten.
     static bool IsDebuggerAttached();
 
-    static bool ShowAssertDialog(const char* message);
-
-    static bool LogAssert(
+    static void LogAssert(
         const char* expr, const std::source_location& srcLoc, std::string_view message);
 
-    static bool LogAssert(const char* expr, const std::source_location& srcLoc)
+    static void LogAssert(const char* expr, const std::source_location& srcLoc)
     {
-        return LogAssert(expr, srcLoc, std::string_view{});
+        LogAssert(expr, srcLoc, std::string_view{});
     }
 
     template<typename... Args>
-    static bool LogAssert(const char* expr,
+    static void LogAssert(const char* expr,
         const std::source_location& srcLoc,
         fmt::format_string<Args...> format,
         Args&&... args)
@@ -141,7 +132,7 @@ public:
         const std::string_view message =
             FormatToBuffer(buffer, format, std::forward<Args>(args)...);
 
-            return LogAssert(expr, srcLoc, message);
+        LogAssert(expr, srcLoc, message);
     }
 
     [[noreturn]] static void Abort();
@@ -206,11 +197,21 @@ MLG_LocalLogger()
     return logger;
 }
 
-#define MLG_TRACE(...) MLG_LocalLogger().Log(Log::Level::Trace, std::source_location::current()__VA_OPT__(, ) __VA_ARGS__)
-#define MLG_DEBUG(...) MLG_LocalLogger().Log(Log::Level::Debug, std::source_location::current()__VA_OPT__(, ) __VA_ARGS__)
-#define MLG_INFO(...) MLG_LocalLogger().Log(Log::Level::Info, std::source_location::current()__VA_OPT__(, ) __VA_ARGS__)
-#define MLG_WARN(...) MLG_LocalLogger().Log(Log::Level::Warn, std::source_location::current()__VA_OPT__(, ) __VA_ARGS__)
-#define MLG_ERROR(...) MLG_LocalLogger().Log(Log::Level::Error, std::source_location::current()__VA_OPT__(, ) __VA_ARGS__)
+#define MLG_TRACE(...)                                                                             \
+    MLG_LocalLogger().Log(Log::Level::Trace,                                                       \
+        std::source_location::current() __VA_OPT__(, ) __VA_ARGS__)
+#define MLG_DEBUG(...)                                                                             \
+    MLG_LocalLogger().Log(Log::Level::Debug,                                                       \
+        std::source_location::current() __VA_OPT__(, ) __VA_ARGS__)
+#define MLG_INFO(...)                                                                              \
+    MLG_LocalLogger().Log(Log::Level::Info,                                                        \
+        std::source_location::current() __VA_OPT__(, ) __VA_ARGS__)
+#define MLG_WARN(...)                                                                              \
+    MLG_LocalLogger().Log(Log::Level::Warn,                                                        \
+        std::source_location::current() __VA_OPT__(, ) __VA_ARGS__)
+#define MLG_ERROR(...)                                                                             \
+    MLG_LocalLogger().Log(Log::Level::Error,                                                       \
+        std::source_location::current() __VA_OPT__(, ) __VA_ARGS__)
 
 // MLG_VERIFY is like MLG_ASSERT except that it can be used in boolean expressions.
 //
@@ -222,18 +223,38 @@ MLG_LocalLogger()
 //
 // return MLG_VERIFY(x > y) ? x : -1;
 
-#ifdef __EMSCRIPTEN__
-#define MLG_DEBUG_BREAK void(emscripten_debugger())
-#else
-#define MLG_DEBUG_BREAK void(Log::IsDebuggerAttached() && (SDL_TriggerBreakpoint(), true))
-#endif
-
 #ifndef NDEBUG
 #define MLG_VERIFY(expr, ...)                                                                      \
-    (static_cast<bool>(expr)                                                                       \
-        || (Log::LogAssert(#expr, std::source_location::current() __VA_OPT__(, ) __VA_ARGS__)      \
-                ? (MLG_DEBUG_BREAK, false)                                                         \
-                : false))
+    (                                                                                              \
+        [&](bool verified, const std::source_location& srcLoc) -> bool                             \
+        {                                                                                          \
+            if(verified)                                                                          \
+            {                                                                                     \
+                return true;                                                                      \
+            }                                                                                     \
+            if(Log::IsDebuggerAttached())                                                         \
+            {                                                                                     \
+                Log::LogAssert(#expr, srcLoc __VA_OPT__(, ) __VA_ARGS__);                         \
+                SDL_TriggerBreakpoint();                                                          \
+                return false;                                                                     \
+            }                                                                                     \
+            bool firstEvaluation = true;                                                           \
+            const auto eval = [&]() -> bool                                                        \
+            {                                                                                      \
+                if(!firstEvaluation)                                                               \
+                {                                                                                  \
+                    verified = static_cast<bool>(expr);                                            \
+                }                                                                                  \
+                firstEvaluation = false;                                                           \
+                if(!verified)                                                                      \
+                {                                                                                  \
+                    Log::LogAssert(#expr, srcLoc __VA_OPT__(, ) __VA_ARGS__);                      \
+                }                                                                                  \
+                return verified;                                                                   \
+            };                                                                                     \
+            SDL_assert_always(eval() && #expr);                                                    \
+            return verified;                                                                       \
+        }(static_cast<bool>(expr), std::source_location::current()))
 
 #define MLG_ASSERT_ONLY(stmt) stmt
 #define MLG_ASSERT(expr, ...) void(MLG_VERIFY(expr __VA_OPT__(, ) __VA_ARGS__))
@@ -248,11 +269,20 @@ MLG_LocalLogger()
 // Used to check for invariants that if violated result in undefined behavior.
 // I.e. things that have no chance of recovery, and which cannot return an error
 // to callers, e.g. constructors.
+// Ignore and Always Ignore still lead to termination. Retry cannot recover.
 #define MLG_ABORTIF(expr, ...)                                                                     \
     while(static_cast<bool>(expr))                                                                 \
     {                                                                                              \
         Log::LogAssert(#expr, std::source_location::current() __VA_OPT__(, ) __VA_ARGS__);         \
+        if(Log::IsDebuggerAttached())                                                             \
+        {                                                                                         \
+            SDL_TriggerBreakpoint();                                                              \
+        }                                                                                         \
+        else                                                                                      \
+        {                                                                                         \
+            SDL_assert_always(false && "Abort triggered");                                        \
+        }                                                                                         \
         Log::Abort();                                                                              \
     }
 
-#define MLG_ABORT(...) MLG_ABORTIF(true, __VA_ARGS__)
+#define MLG_ABORT(...) MLG_ABORTIF(true __VA_OPT__(, ) __VA_ARGS__)

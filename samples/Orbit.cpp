@@ -170,7 +170,7 @@ LoadLevel(System& system)
 
     while(levelCreateTask->IsRunning())
     {
-        system.GetFileFetcher().ProcessCompletions();
+        system.GetFileFetcher().Tick();
         levelCreateTask->Update();
     }
 

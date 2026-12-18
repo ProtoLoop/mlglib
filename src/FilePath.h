@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <format>
 #include <functional>
+#include <span>
 #include <string_view>
 
 class DirectoryPath;
@@ -49,9 +50,13 @@ private:
     template<size_t N>
         requires(N <= StringStorageType::kMaxLength)
     constexpr explicit RelativeFilePath(InlineString<N> value)
-        : m_Value(std::move(value))
     {
+        char tmp[StringStorageType::kMaxLength + 1];
+        NormalizePath(value, tmp);
+        m_Value = StringStorageType(tmp);
     }
+
+    static void NormalizePath(std::span<const char> src, std::span<char> dst);
 
     StringStorageType m_Value;
 };
@@ -105,9 +110,13 @@ private:
     template<size_t N>
         requires(N <= StringStorageType::kMaxLength)
     constexpr explicit DirectoryPath(InlineString<N> value)
-        : m_Value(std::move(value))
     {
+        char tmp[StringStorageType::kMaxLength + 1];
+        NormalizePath(value, tmp);
+        m_Value = StringStorageType(tmp);
     }
+
+    static void NormalizePath(std::span<const char> src, std::span<char> dst);
 
     StringStorageType m_Value;
 };
@@ -116,11 +125,11 @@ private:
 // A FilePath can't be further joined with another path.
 class FilePath final
 {
+public:
+
     static constexpr size_t kMaxLength = RelativeFilePath::StringStorageType::kMaxLength
         + DirectoryPath::StringStorageType::kMaxLength
         + 1; // +1 for the directory separator
-
-public:
 
     using StringStorageType = InlineString<kMaxLength>;
 
