@@ -329,25 +329,6 @@ if(ENABLE_CLANG_TIDY)
 endif()
 
 # ============================================================
-# Assets
-# ============================================================
-set(RESOURCE_ROOT "${CMAKE_SOURCE_DIR}/resources")
-
-add_custom_target(copy_images
-  COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-          "${CMAKE_SOURCE_DIR}/images" "${RESOURCE_ROOT}/images"
-  COMMENT "Copying image files"
-  VERBATIM
-)
-
-add_custom_target(copy_sponza
-  COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-          "${CMAKE_SOURCE_DIR}/assets/main_sponza" "${RESOURCE_ROOT}/main_sponza"
-  COMMENT "Copying Sponza files"
-  VERBATIM
-)
-
-# ============================================================
 # Library: mlglib
 # ============================================================
 set(MLGLIB_SOURCES
@@ -491,10 +472,18 @@ function(add_project_executable target_name)
   sign_executable(${target_name})
 endfunction()
 
-function(add_sample_executable target_name source_file)
+function(add_sample_executable target_name)
+  set(app_root "${CMAKE_CURRENT_SOURCE_DIR}/samples/${target_name}/runtime")
+  file(MAKE_DIRECTORY "${app_root}")
+
   add_project_executable(${target_name}
-    SOURCES ${source_file} samples/CameraActor.cpp
+    SOURCES samples/${target_name}/${target_name}.cpp samples/CameraActor.cpp
     LIBRARIES mlglib::mlglib)
+  target_include_directories(${target_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/samples")
+  set_target_properties(${target_name} PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/${target_name}"
+    VS_DEBUGGER_WORKING_DIRECTORY "${app_root}"
+    XCODE_SCHEME_WORKING_DIRECTORY "${app_root}")
 endfunction()
 
 # ============================================================
@@ -510,43 +499,45 @@ target_include_directories(Cook SYSTEM PRIVATE thirdparty/stb)
 # ============================================================
 # Samples with browser packaging
 # ============================================================
-add_sample_executable(SimpleLevel samples/SimpleLevel.cpp)
-add_sample_executable(Triangle samples/Triangle.cpp)
-add_sample_executable(Translucent samples/Translucent.cpp)
+add_sample_executable(SimpleLevel)
+add_sample_executable(Triangle)
+add_sample_executable(Translucent)
 
 if(EMSCRIPTEN)
   set(browser_shell "${CMAKE_CURRENT_SOURCE_DIR}/samples/browser-shell.html")
-  file(GLOB_RECURSE _image_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
-       "${CMAKE_SOURCE_DIR}/images/*")
 endif()
 
 foreach(sample IN ITEMS SimpleLevel Triangle Translucent)
-  add_dependencies(${sample} copy_images)
   if(EMSCRIPTEN)
     set_target_properties(${sample} PROPERTIES SUFFIX ".html")
     set_property(TARGET ${sample} APPEND PROPERTY LINK_DEPENDS
-                 "${browser_shell}" ${MLGLIB_WGSL_SOURCES} ${_image_sources})
+                 "${browser_shell}" ${MLGLIB_WGSL_SOURCES})
 
     target_link_options(${sample} PRIVATE
       "--shell-file"
       "${browser_shell}"
       "-sPTHREAD_POOL_SIZE=8"
       "-sALLOW_MEMORY_GROWTH=1"
-      "--preload-file=${RESOURCE_ROOT}/images@images"
     )
+
+    add_custom_command(TARGET ${sample} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "$<TARGET_FILE_DIR:${sample}>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/samples/${sample}/runtime"
+      COMMENT "Staging ${sample} browser outputs"
+      VERBATIM)
   endif()
 endforeach()
 
 # ============================================================
 # Sample: Viewer
 # ============================================================
-add_sample_executable(Viewer samples/Viewer.cpp)
-add_dependencies(Viewer copy_sponza)
+add_sample_executable(Viewer)
 
 # ============================================================
 # Sample: Orbit
 # ============================================================
-add_sample_executable(Orbit samples/Orbit.cpp)
+add_sample_executable(Orbit)
 
 # ============================================================
 # Executable: Tests

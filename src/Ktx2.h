@@ -125,6 +125,9 @@ struct Ktx2TextureInfo
     uint32_t MipCount{ 1 };
     TextureFormat Format;
 
+    /// Checks if the buffer contains a KTX2 file by inspecting its identifier.
+    static bool IsKtx2(std::span<const std::byte> buffer);
+
     /// Checks if the buffer contains a valid KTX2 file.  Returns the texture info if valid.
     static Result<Ktx2TextureInfo> GetInfo(std::span<const std::byte> buffer);
 };

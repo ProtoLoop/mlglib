@@ -177,9 +177,13 @@ TextureLoader::OnUpdate()
                     MLG_ERROR("Failed to take fetched data");
                     m_Stage = Stage::Failed;
                 }
-                else if(auto ktx2 = Ktx2Container::Create(std::move(*fetchedData)); ktx2)
+                else if(Ktx2TextureInfo::IsKtx2(std::span<const std::byte>(*fetchedData)))
                 {
-                    m_Container = std::move(*ktx2);
+                    auto ktx2 = Ktx2Container::Create(std::move(*fetchedData));
+                    if(ktx2)
+                    {
+                        m_Container = std::move(*ktx2);
+                    }
                 }
                 else if(auto stb = StbContainer::Create(std::move(*fetchedData)); stb)
                 {

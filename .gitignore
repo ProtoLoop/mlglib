@@ -5,3 +5,7 @@ build
 out
 .vs
 .DS_Store
+
+# Sample app roots contain local assets and generated outputs.
+/samples/*/runtime/
+/images/

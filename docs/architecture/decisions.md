@@ -42,3 +42,41 @@ excluded.
 
 Related: [Make invalid states unrepresentable](principles.md#make-invalid-states-unrepresentable),
 [Copy and move behavior](conventions.md#copy-and-move-behavior).
+
+## Samples share one app root across native and browser builds
+
+Recorded: 2026-12-18. Status: Accepted.
+
+Each sample owns its source under `samples/<Name>/` and uses
+`samples/<Name>/runtime/` as its app root. Native debugger launches use that
+working directory. Browser builds copy their HTML, JavaScript, WebAssembly,
+and emitted worker/debug companion files into the same directory. Asset paths
+such as `images/Ant.png` therefore resolve from the same root on both platforms.
+
+Samples share the root CMake build, dependencies, support code, and
+[`browser shell`](../../samples/browser-shell.html). Native executables remain
+in the build directory. The root build creates the runtime directories, but
+assets are supplied separately. It does not copy raw Sponza or preload images
+into the browser virtual filesystem.
+
+Runtime directories are ignored by Git. Asset tracking and distribution will
+be established separately. Viewer expects its cooked bundle and textures under
+`runtime/main_sponza_bin/`. A fresh checkout needs the appropriate sample assets
+before those samples can run correctly.
+
+Both native and browser sample outputs use a per-sample directory under the
+configuration's build directory: `build/<toolchain>/<Config>/<Name>/`. After
+linking a browser sample, the build copies that entire output directory into
+its app root. This includes any worker/debug companion files without separate
+file-discovery rules. If staged outputs are deleted, force a relink to restore
+them. One app root holds the most recently staged configuration, so Debug and
+Release must not be staged there concurrently.
+
+We chose sample-owned app roots over the previous shared `resources/` directory
+or assets copied beside build outputs. This keeps each sample's runnable content
+together and prepares it for eventual extraction into an application repository,
+at the cost of separately provisioning assets and sharing one staging destination
+across build configurations.
+
+Related: [Make it clear who is responsible](principles.md#make-it-clear-who-is-responsible),
+[Asset Flow](asset-flow.md), [sample build rules](../../CMakeLists.txt).

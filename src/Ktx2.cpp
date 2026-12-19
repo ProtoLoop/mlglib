@@ -10,9 +10,10 @@ ContainsRange(const std::span<const std::byte> buffer, const uint64_t offset, co
 {
     return offset <= buffer.size() && length <= buffer.size() - offset;
 }
+} // namespace
 
 bool
-IsKtx2(const std::span<const std::byte> buffer)
+Ktx2TextureInfo::IsKtx2(const std::span<const std::byte> buffer)
 {
     if(buffer.size() < sizeof(ktx2::kIdentifier))
     {
@@ -21,8 +22,6 @@ IsKtx2(const std::span<const std::byte> buffer)
 
     return std::memcmp(buffer.data(), &ktx2::kIdentifier.Bytes[0], sizeof(ktx2::kIdentifier)) == 0;
 }
-} // namespace
-
 Result<Ktx2TextureInfo>
 Ktx2TextureInfo::GetInfo(const std::span<const std::byte> buffer)
 {
