@@ -20,14 +20,12 @@ class ImGuiRenderer
 {
 public:
 
-    ImGuiRenderer() = delete;
+    explicit ImGuiRenderer(const GpuHelper& gpuHelper);
     ~ImGuiRenderer();
     ImGuiRenderer(const ImGuiRenderer&) = delete;
     ImGuiRenderer& operator=(const ImGuiRenderer&) = delete;
-    ImGuiRenderer(ImGuiRenderer&& other) = delete;
-    ImGuiRenderer& operator=(ImGuiRenderer&& other) = delete;
-
-    static Result<std::unique_ptr<ImGuiRenderer>> Create(const GpuHelper& gpuHelper);
+    ImGuiRenderer(ImGuiRenderer&&) = default;
+    ImGuiRenderer& operator=(ImGuiRenderer&&) = default;
 
     template<typename Func>
     Result<> Render(const wgpu::Device& gpuDevice, const GpuRenderTarget& target, Func& renderFunc) const
@@ -48,14 +46,16 @@ public:
 
 private:
 
-    explicit ImGuiRenderer(ImGuiContext* context)
-        : m_Context(context)
+    struct ImGuiContext_Destroyer
     {
-    }
+        void operator()(ImGuiContext* context) const;
+    };
+
+    using ImGuiContextPtr = std::unique_ptr<ImGuiContext, ImGuiContext_Destroyer>;
 
     Result<> NewFrame(const GpuRenderTarget& target) const;
 
     Result<> Composite(const wgpu::Device& gpuDevice, const GpuRenderTarget& target) const;
 
-    ImGuiContext* m_Context{ nullptr };
+    ImGuiContextPtr m_Context{ nullptr };
 };

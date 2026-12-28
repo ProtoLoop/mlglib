@@ -387,6 +387,7 @@ set(MLGLIB_HEADERS
   src/GpuShadowPass.h
   src/GpuTransformPass.h
   src/GpuTypes.h
+  src/IGame.h
   src/Ktx2.h
   src/ImGuiRenderer.h
   src/inlist.h

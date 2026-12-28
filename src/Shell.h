@@ -1,56 +1,58 @@
 #pragma once
 
-#include "CoopTask.h"
-#include "Result.h"
+#include "FileFetcher.h"
+#include "GpuHelper.h"
+#include "IGame.h"
+#include "ImGuiRenderer.h"
+#include "InputMapper.h"
 #include "System.h"
-#include "SystemCreateTask.h"
+#include "ThreadPool.h"
 
-#include <string_view>
+#include <memory>
+#include <optional>
 
-class Shell : public ICoopTask<std::string_view>
+class Shell
 {
 public:
-
-    explicit Shell(ICoopTask<System&>& appTask);
-    Shell() = delete;
-    ~Shell() override = default;
+    Shell(const std::string_view appName, std::unique_ptr<IGame> game);
+    ~Shell();
     Shell(const Shell&) = delete;
     Shell& operator=(const Shell&) = delete;
     Shell(Shell&&) = delete;
     Shell& operator=(Shell&&) = delete;
 
+    bool IsRunning() const;
+
+    void Tick();
+
+    void ProcessSdlEvent(const SDL_Event& event);
+
+    System& GetSystem();
+
+    void Quit();
+
 private:
+
     enum class Stage
     {
-        None,
-        CreatingSystem,
+        CreatingGpuHelper,
         Running,
         Shutdown,
         Stopped
     };
 
-    Result<> OnStart(const std::string_view appName) override;
+    SDL_Window* m_Window{ nullptr };
+    std::optional<GpuHelper> m_GpuHelper;
+    std::optional<ImGuiRenderer> m_ImGuiRenderer;
+    FileFetcher m_FileFetcher;
+    ThreadPool m_ThreadPool;
+    InputMapper m_InputMapper;
 
-    void OnUpdate() override;
+    std::optional<System> m_System;
 
-    Result<> BeginFrame();
+    std::unique_ptr<IGame> m_Game;
 
-    Result<> EndFrame();
+    Stage m_Stage{ Stage::CreatingGpuHelper };
 
-    ICoopTask<System&>* m_AppTask{ nullptr};
-
-    System::CreateTask m_SystemCreateTask;
-    std::unique_ptr<System> m_System;
-    
-    Stage m_Stage{ Stage::None };
+    bool m_ShouldQuit{ false };
 };
-
-#ifdef __EMSCRIPTEN__
-#include <emscripten/emscripten.h>
-#else
-
-void emscripten_set_main_loop(void (*func)(), int fps, int simulate_infinite_loop);
-
-void emscripten_cancel_main_loop();
-
-#endif // __EMSCRIPTEN__

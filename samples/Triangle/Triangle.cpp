@@ -1,22 +1,23 @@
 
 #include "GpuHelper.h"
+#include "IGame.h"
 #include "ImGuiRenderer.h"
 #include "Level.h"
 #include "Log.h"
 #include "PerfMetrics.h"
 #include "ResourceBundle.h"
 #include "Scene.h"
-#include "Shell.h"
 #include "System.h"
 #include "View.h"
 
 #include <imgui.h>
 #include <memory>
-#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_scancode.h>
 
 namespace
 {
-constexpr const char* kAppName = "EmTriangle";
+constexpr const char* kGameName = "EmTriangle";
 
 Result<>
 RenderGui()
@@ -95,7 +96,7 @@ CreateScene()
     return sceneDef;
 }
 
-class TriangleApp : public ICoopTask<System&>
+class TriangleApp : public IGame
 {
 public:
     TriangleApp() = default;
@@ -105,22 +106,25 @@ public:
     TriangleApp(TriangleApp&&) = delete;
     TriangleApp& operator=(TriangleApp&&) = delete;
 
+    void Tick(System& system) override;
+
+    bool IsRunning() const override
+    {
+        return m_Stage != Stage::Stopped;
+    }
+
 private:
     enum class Stage
     {
-        None,
+        Init,
         CreatingLevel,
         Running,
         Stopped
     };
 
-    Result<> OnStart(System& system) override;
+    Result<> Init(System& system);
 
-    void OnUpdate() override;
-
-    Result<> Render();
-
-    System* m_System{ nullptr };
+    Result<> Render(System& system);
 
     std::unique_ptr<Level::CreateTask> m_LevelCreateTask;
 
@@ -128,18 +132,12 @@ private:
 
     Timer m_FrameTimer;
 
-    Stage m_Stage{ Stage::None };
+    Stage m_Stage{ Stage::Init };
 };
 
 Result<>
-TriangleApp::OnStart(System& system)
+TriangleApp::Init(System& system)
 {
-    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
-
-    m_Stage = Stage::Stopped;
-
-    m_System = &system;
-
     auto sceneDef = CreateScene();
     MLG_CHECK(sceneDef, "Failed to create SceneDef");
 
@@ -148,25 +146,29 @@ TriangleApp::OnStart(System& system)
 
     m_LevelCreateTask = std::move(*createTaskResult);
 
-    m_Stage = Stage::CreatingLevel;
-
     return Result<>::Ok;
 }
 
 void
-TriangleApp::OnUpdate()
+TriangleApp::Tick(System& system)
 {
-    MLG_ASSERT(m_System);
-
     const float elapsedSeconds = m_FrameTimer.GetElapsedSeconds();
 
     m_FrameTimer.Restart();
 
     switch(m_Stage)
     {
-        case Stage::None:
-            MLG_ABORT("Task is not running");
-            break;
+        case Stage::Init:
+            if(Init(system))
+            {
+                m_Stage = Stage::CreatingLevel;
+            }
+            else
+            {
+                MLG_ERROR("Failed to initialize TriangleApp");
+                m_Stage = Stage::Stopped;
+            }
+            return;
 
         case Stage::CreatingLevel:
             if(m_LevelCreateTask->IsRunning())
@@ -184,7 +186,7 @@ TriangleApp::OnUpdate()
                 else
                 {
                     m_Level = std::move(*levelResult);
-                    m_Stage = TriangleApp::Stage::Running;
+                    m_Stage = Stage::Running;
                 }
 
                 m_LevelCreateTask.reset();
@@ -192,18 +194,18 @@ TriangleApp::OnUpdate()
             break;
 
         case Stage::Running:
-            if(m_System->ShouldQuit())
+            if(system.ShouldQuit())
             {
                 m_Stage = Stage::Stopped;
             }
-            else if(!m_System->IsMinimized())
+            else if(!system.IsMinimized())
             {
                 CameraNode& cameraNode = m_Level->GetScene().GetAllCameraNodes().front();
                 cameraNode.SetTranslation({ 0, 0, -4 });
 
                 m_Level->GetScene().Update(elapsedSeconds);
 
-                if(!MLG_VERIFY(Render(), "Failed to render view"))
+                if(!MLG_VERIFY(Render(system), "Failed to render view"))
                 {
                     m_Stage = Stage::Stopped;
                 }
@@ -211,17 +213,14 @@ TriangleApp::OnUpdate()
             break;
 
         case Stage::Stopped:
-            SetComplete();
             break;
     }
 }
 
 Result<>
-TriangleApp::Render()
+TriangleApp::Render(System& system)
 {
-    MLG_ASSERT(m_System);
-
-    const GpuHelper& gpuHelper = m_System->GetGpuHelper();
+    const GpuHelper& gpuHelper = system.GetGpuHelper();
 
     MLG_CHECK(m_Level->GetView().Render(gpuHelper.GetScreenDimensions()),
         "Failed to render view");
@@ -231,47 +230,22 @@ TriangleApp::Render()
 
     MLG_CHECK(m_Level->GetView().Composite(*target), "Failed to composite view");
 
-    MLG_CHECK(m_System->GetImGuiRenderer().Render(gpuHelper.GetDevice(), *target, RenderGui),
+    MLG_CHECK(system.GetImGuiRenderer().Render(gpuHelper.GetDevice(), *target, RenderGui),
         "Failed to render ImGui");
 
     return Result<>::Ok;
 }
 
-void
-Run()
-{
-    static TriangleApp app;
-    static Shell shell(app);
-    static bool started = false;
-
-    if(!started)
-    {
-        started = true;
-        if(!shell.Start(kAppName))
-        {
-            MLG_ERROR("Failed to start Shell");
-            return;
-        }
-    }
-
-    if(shell.IsRunning())
-    {
-        shell.Update();
-    }
-    else
-    {
-        emscripten_cancel_main_loop();
-    }
-}
-
 } // namespace
 
-int
-main(int /*argc*/, char** /*argv*/)
+std::string_view
+GetGameName()
 {
-    Log::SetLevel(Log::Level::Trace);
+    return kGameName;
+}
 
-    emscripten_set_main_loop(Run, 0, 1);
-
-    return 0;
+std::unique_ptr<IGame>
+CreateGame()
+{
+    return std::make_unique<TriangleApp>();
 }

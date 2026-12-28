@@ -302,9 +302,10 @@ struct ActionMapping
 /// triggered if any of the mapped inputs occur. In such cases the action's value will
 /// be set by the event that generates the maximum absolute value.
 ///
-/// To process input events, call BeginFrame() at the start of the frame, then call OnButtonPressed(),
-/// OnButtonReleased(), etc., for each input event, and finally call EndFrame() at the end of the frame.
-/// After EndFrame(), call an IsActionTriggered() variant to check if an action was triggered and get its value.
+/// To process input events, OnButtonPressed(), OnButtonReleased(), and OnAxis() should be called
+/// for each input event as it occurs. Once per frame call ProcessInput() to process all input
+/// events and generate actions. After ProcessInput(), call an IsActionTriggered() variant to check
+/// if an action was triggered and get its value.
 class InputMapper
 {
 public:
@@ -333,10 +334,6 @@ public:
     /// focus.
     void Clear();
 
-    /// Begins a new frame. This should be called at the start of each frame before processing
-    /// input events.
-    void BeginFrame();
-
     /// Called when a button is pressed on an input device.
     void OnButtonPressed(const InputButtonDevice device, const unsigned buttonId);
 
@@ -346,17 +343,15 @@ public:
     /// Called when an axis on an input device changes value.
     void OnAxis(const InputAxisDevice device, const InputAxisIdentifier axisId, const float value);
 
-    /// Ends the current frame. This should be called at the end of each frame after
-    /// processing all input events.
-    void EndFrame();
+    /// Processes input events up to this point and generates actions.
+    /// Actions can then be queried using IsActionTriggered().
+    void ProcessInput();
 
     /// Checks if the specified action was triggered during the current frame.
-    /// Must not be called before EndFrame() is called.
     bool IsActionTriggered(const ActionIdentifier& actionId) const;
 
     /// Checks if the specified action was triggered during the current frame,
     /// and retrieves its value if it was triggered.
-    /// Must not be called before EndFrame() is called.
     bool IsActionTriggered(const ActionIdentifier& actionId, float& value) const;
 
 private:
@@ -380,18 +375,24 @@ private:
         bool IsHeld() const { return HeldState; }
     };
 
-    size_t GetActionStateIndex(const ActionIdentifier& actionId) const;
+    std::span<const ActionMapping> GetMappings(const InputTrigger& trigger) const;
 
-    std::optional<float> EvaluateTrigger(const InputTrigger& trigger) const;
+    void TriggerAction(const ActionIdentifier& actionId, const float value);
+
+    std::optional<float> IsTriggered(const InputTrigger& trigger) const;
     std::optional<float> EvaluateButton(const InputButton& button) const;
     std::optional<float> EvaluateAxis(const InputAxis& axis) const;
 
     static constexpr size_t kMaxActionMappings = 128;
 
     // Sorted list of all action mappings.
+    // Sorted first by InputTrigger, then by ActionId
+    // When an input occurs it is looked up in this list to find the ActionId.
+    // The ActionId is then used to look up the corresponding ActionState in m_SortedActionStates,
+    // and the ActionState is updated accordingly.
     InlineVector<ActionMapping, kMaxActionMappings> m_SortedActionMappings;
 
-    // Current state of all registered actions, sorted in order of action IDs.
+    // Current state of all registered actions, sorted in order of ActionId.
     InlineVector<ActionState, kMaxActionMappings> m_SortedActionStates;
 
     // Track button states for all keys and mouse buttons.  The index into the vector is the
@@ -402,6 +403,4 @@ private:
     // Mouse move and wheel deltas this frame.
     glm::vec3 m_MouseDelta{ 0, 0, 0 };
     glm::vec3 m_MouseWheelDelta{ 0, 0, 0 };
-
-    bool m_InFrame{ false };
 };

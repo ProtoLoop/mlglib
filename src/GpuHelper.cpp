@@ -1,23 +1,20 @@
 #define MLG_LOGGER_NAME "WGPU"
 
-#include "Containers.h"
-#include "Defer.h"
 #include "GpuHelper.h"
 
-#include <atomic>
+#include "Containers.h"
+
 #include <limits>
-#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_metal.h>
-#include <SDL3/SDL_video.h>
 #include <span>
 #include <string_view>
-
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/val.h>
 #elif defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+
 #endif // __EMSCRIPTEN__
 
 namespace
@@ -55,70 +52,6 @@ void DumpAdapterFeatures(const wgpu::Adapter& adapter);
 void DumpDawnToggles(const wgpu::Device& device);
 void DumpDeviceLimits(const wgpu::Device& device);
 void DumpDeviceFeatures(const wgpu::Device& device);
-
-Result<SDL_Window*>
-CreateSdlWindow(const std::string_view appName)
-{
-    MLG_CHECK(SDL_Init(SDL_INIT_VIDEO), SDL_GetError());
-
-    const char* videoDriver = SDL_GetCurrentVideoDriver();
-    MLG_INFO("SDL Video Driver: {}", videoDriver ? videoDriver : "<none>");
-
-    int displayCount = 0;
-    SDL_DisplayID* displays = SDL_GetDisplays(&displayCount);
-
-    MLG_INFO("SDL Display Count: {}", displayCount);
-
-    const std::span<const SDL_DisplayID> displayIdSpan(displays, static_cast<size_t>(displayCount));
-
-    for(const SDL_DisplayID displayId : displayIdSpan)
-    {
-        SDL_Rect bounds{};
-
-        if(SDL_GetDisplayBounds(displayId, &bounds))
-        {
-            MLG_INFO("  SDL Display id={}, bounds={}x{}+{}+{}",
-                displayId,
-                bounds.w,
-                bounds.h,
-                bounds.x,
-                bounds.y);
-        }
-    }
-
-    SDL_free(displays);
-
-    SDL_Rect displayRect;
-    const SDL_DisplayID primaryDisplay = SDL_GetPrimaryDisplay();
-    MLG_CHECK(SDL_GetDisplayUsableBounds(primaryDisplay, &displayRect), SDL_GetError());
-    const int winW = displayRect.w * 3 / 4; // 0.75
-    const int winH = displayRect.h * 3 / 4; // 0.75
-
-    SDL_WindowFlags windowFlags = SDL_WINDOW_RESIZABLE;
-
-#if defined(__APPLE__)
-    windowFlags |= SDL_WINDOW_METAL;
-#endif
-
-    const InlineString<64> windowTitle(appName);
-    SDL_Window* window = SDL_CreateWindow(windowTitle.c_str(), winW, winH, windowFlags);
-    MLG_CHECK(window, SDL_GetError());
-
-    SDL_ShowWindow(window);
-    SDL_SyncWindow(window);
-
-    return window;
-}
-
-Result<wgpu::Instance>
-CreateInstance()
-{
-    wgpu::Instance instance = wgpu::CreateInstance(nullptr);
-
-    MLG_CHECK(instance, "Failed to create WGPUInstance");
-
-    return instance;
-}
 
 wgpu::PresentMode
 ChoosePresentMode(const std::span<const wgpu::PresentMode> availableModes,
@@ -394,7 +327,7 @@ CreateGpuBuffer(const GpuHelper& gpuHelper,
 }
 
 Result<wgpu::Texture>
-CreateDefaultTexture(GpuHelper& gpuHelper)
+CreateDefaultTexture(const GpuHelper& gpuHelper)
 {
     constexpr size_t kDefaultTextureWidth = 128;
     constexpr size_t kDefaultTextureHeight = 128;
@@ -436,44 +369,6 @@ CreateDefaultTexture(GpuHelper& gpuHelper)
     return texBufResult->Commit();
 }
 
-void
-RequestAdapterCb(wgpu::RequestAdapterStatus status,
-    wgpu::Adapter receivedAdapter,
-    wgpu::StringView message,
-    GpuHelper::CreateTask::AdapterRequestData* requestData)
-{
-    if(status != wgpu::RequestAdapterStatus::Success)
-    {
-        MLG_ERROR("RequestAdapter failed: {}", std::string_view(message.data, message.length));
-        requestData->Result = Result<>::Error;
-    }
-    else
-    {
-        requestData->Result = receivedAdapter.MoveToCHandle();
-    }
-
-    requestData->IsComplete = true;
-}
-
-void
-RequestDeviceCb(wgpu::RequestDeviceStatus status,
-    wgpu::Device receivedDevice,
-    wgpu::StringView message,
-    GpuHelper::CreateTask::DeviceRequestData* requestData)
-{
-    if(status != wgpu::RequestDeviceStatus::Success)
-    {
-        MLG_ERROR("RequestDevice failed: {}", std::string_view(message.data, message.length));
-        requestData->Result = Result<>::Error;
-    }
-    else
-    {
-        requestData->Result = receivedDevice.MoveToCHandle();
-    }
-
-    requestData->IsComplete = true;
-}
-
 // TODO(KB) - handle device lost.
 void
 DeviceLostCb(
@@ -502,319 +397,141 @@ UncapturedErrorCb(
 
 } // namespace
 
-// GpuHelper::CreateTask
-
-GpuHelper::CreateTask::~CreateTask()
-{
-    if(m_Consumed)
-    {
-        return;
-    }
-
-    if(m_MetalView)
-    {
-        SDL_Metal_DestroyView(m_MetalView);
-        m_MetalView = nullptr;
-    }
-
-    if(m_Window)
-    {
-        SDL_DestroyWindow(m_Window);
-        m_Window = nullptr;
-        SDL_Quit();
-    }
-}
-
-Result<std::unique_ptr<GpuHelper>>
-GpuHelper::CreateTask::Take()
-{
-    MLG_CHECK(Stage::Succeeded == m_Stage, "Task has not succeeded");
-    MLG_CHECK(!m_Consumed, "Task result already consumed");
-
-    m_Consumed = true;
-
-    std::unique_ptr<GpuHelper> gpuHelper(new GpuHelper(m_Window,
-        m_MetalView,
-        m_Instance,
-        m_Adapter,
-        m_Device,
-        m_Surface,
-        m_SurfaceFormat));
-
-    auto cleanup = MLG_MAKE_DEFERRED
-    {
-        gpuHelper.reset();
-    };
-
-    auto defaultTexture = CreateDefaultTexture(*gpuHelper);
-
-    MLG_CHECK(defaultTexture);
-
-    gpuHelper->m_DefaultTexture = *defaultTexture;
-
-    cleanup.release();
-
-    return gpuHelper;
-}
-
-// private:
-
-Result<>
-GpuHelper::CreateTask::OnStart(const std::string_view appName)
-{
-    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
-
-    // Set the initial stage to failed to ensure that any early exit will mark the task as failed.
-    m_Stage = Stage::Failed;
-
-    MLG_INFO("Creating GpuHelper...");
-
-    auto window = CreateSdlWindow(appName);
-    MLG_CHECK(window);
-    m_Window = *window;
-
-#if defined(__APPLE__)
-    SDL_MetalView metalView = SDL_Metal_CreateView(*window);
-    MLG_CHECK(metalView, SDL_GetError());
-    m_MetalView = metalView;
-#endif
-
-    auto instance = CreateInstance();
-    MLG_CHECK(instance);
-    m_Instance = std::move(*instance);
-
-    auto surface = CreateSurface(m_Instance, m_Window, m_MetalView);
-    MLG_CHECK(surface);
-    m_Surface = std::move(*surface);
-
-    m_Stage = Stage::CreateAdapter;
-
-    return Result<>::Ok;
-}
+// SDL_MetalView_Destroyer
 
 void
-GpuHelper::CreateTask::OnUpdate()
+GpuHelper::SDL_MetalView_Destroyer::operator()(SDL_MetalView metalView) const
 {
-    // Process events so callbacks get called.
-    m_Instance.ProcessEvents();
-
-    switch(m_Stage)
+    if(metalView)
     {
-        case Stage::None:
-            MLG_ABORT("Task is not running");
-            break;
-
-        case Stage::CreateAdapter:
-            if(CreateAdapter())
-            {
-                m_Stage = Stage::CreatingAdapter;
-            }
-            else
-            {
-                m_Stage = Stage::Failed;
-            }
-            break;
-
-        case Stage::CreatingAdapter:
-            if(m_AdapterRequestData.IsComplete && m_AdapterRequestData.Result)
-            {
-                MLG_INFO("Adapter creation succeeded");
-
-                if(FinalizeAdapter() && CreateDevice())
-                {
-                    m_Stage = Stage::CreatingDevice;
-                }
-                else
-                {
-                    m_Stage = Stage::Failed;
-                }
-            }
-            else if(m_AdapterRequestData.IsComplete && !m_AdapterRequestData.Result)
-            {
-                MLG_ERROR("Adapter creation failed");
-                m_Stage = Stage::Failed;
-            }
-
-            break;
-
-        case Stage::CreatingDevice:
-            if(m_DeviceRequestData.IsComplete && m_DeviceRequestData.Result)
-            {
-                MLG_INFO("Device creation succeeded");
-
-                if(FinalizeDevice() && Configure())
-                {
-                    m_Stage = Stage::Succeeded;
-                }
-                else
-                {
-                    m_Stage = Stage::Failed;
-                }
-            }
-            else if(m_DeviceRequestData.IsComplete && !m_DeviceRequestData.Result)
-            {
-                MLG_ERROR("Device creation failed");
-                m_Stage = Stage::Failed;
-            }
-
-            break;
-
-        case Stage::Failed:
-            MLG_ERROR("GpuHelper creation failed");
-            [[fallthrough]];
-        case Stage::Succeeded:
-            SetComplete();
-            break;
+        SDL_Metal_DestroyView(metalView);
     }
-}
-
-Result<>
-GpuHelper::CreateTask::CreateAdapter()
-{
-    MLG_CHECK(Stage::CreateAdapter == m_Stage, "Task is not in the correct state");
-
-    MLG_INFO("Creating adapter...");
-
-    EnumerateAdapters();
-
-    const wgpu::RequestAdapterOptions options //
-        {
-            .nextInChain = nullptr,
-            .featureLevel = wgpu::FeatureLevel::Core,
-            .powerPreference = wgpu::PowerPreference::HighPerformance,
-            .forceFallbackAdapter = false,
-        };
-
-    m_Instance.RequestAdapter(&options,
-        wgpu::CallbackMode::AllowSpontaneous,
-        RequestAdapterCb,
-        &m_AdapterRequestData);
-
-    return Result<>::Ok;
-}
-
-Result<>
-GpuHelper::CreateTask::FinalizeAdapter()
-{
-    MLG_CHECK(Stage::CreatingAdapter == m_Stage, "Task is not in the correct state");
-
-    MLG_CHECK(m_AdapterRequestData.Result, "Failed to create adapter");
-
-    m_Adapter = wgpu::Adapter::Acquire(*m_AdapterRequestData.Result);
-
-    MLG_INFO("Selected adapter:");
-    DumpAdapterInfo(m_Adapter);
-    DumpAdapterFeatures(m_Adapter);
-
-    return Result<>::Ok;
-}
-
-Result<>
-GpuHelper::CreateTask::CreateDevice()
-{
-    MLG_CHECK(Stage::CreatingAdapter == m_Stage, "Task is not in the correct state");
-
-    MLG_INFO("Creating device...");
-
-    constexpr std::pair<wgpu::FeatureName, const char*> kRequiredFeatures[] = //
-        {
-            { wgpu::FeatureName::CoreFeaturesAndLimits, "CoreFeaturesAndLimits" },
-            //{wgpu::FeatureName::IndirectFirstInstance, "IndirectFirstInstance"},
-            //{wgpu::FeatureName::MultiDrawIndirect, "MultiDrawIndirect"},
-            { wgpu::FeatureName::TextureCompressionBC, "TextureCompressionBC" },
-            { wgpu::FeatureName::TextureCompressionASTC, "TextureCompressionASTC" },
-        };
-
-    InlineVector<wgpu::FeatureName, std::size(kRequiredFeatures)> requiredFeatures;
-    for(const auto [feature, name] : kRequiredFeatures)
-    {
-        if(m_Adapter.HasFeature(feature))
-        {
-            requiredFeatures.emplace_back(feature);
-        }
-    }
-
-    const wgpu::Limits requiredLimits{};
-    /*requiredLimits.maxTextureDimension2D = 4096;
-    requiredLimits.maxBindGroups = 3;
-    requiredLimits.maxBindGroupsPlusVertexBuffers = 4;
-    requiredLimits.maxBindingsPerBindGroup = 4;
-    requiredLimits.maxStorageBuffersPerShaderStage = 3;
-    requiredLimits.maxUniformBuffersPerShaderStage = 3;*/
-
-    wgpu::DeviceDescriptor deviceDesc //
-        {
-            {
-                .nextInChain = nullptr,
-                .label = "MainDevice",
-                .requiredFeatureCount = requiredFeatures.size(),
-                .requiredFeatures = requiredFeatures.data(),
-                .requiredLimits = &requiredLimits,
-            },
-        };
-    deviceDesc.SetDeviceLostCallback(wgpu::CallbackMode::AllowProcessEvents, DeviceLostCb);
-    deviceDesc.SetUncapturedErrorCallback(UncapturedErrorCb);
-
-    m_Adapter.RequestDevice(&deviceDesc,
-        wgpu::CallbackMode::AllowSpontaneous,
-        RequestDeviceCb,
-        &m_DeviceRequestData);
-
-    return Result<>::Ok;
-}
-
-Result<>
-GpuHelper::CreateTask::FinalizeDevice()
-{
-    MLG_CHECK(Stage::CreatingDevice == m_Stage, "Task is not in the correct state");
-
-    MLG_CHECK(m_DeviceRequestData.Result, "Failed to create device");
-    m_Device = wgpu::Device::Acquire(*m_DeviceRequestData.Result);
-
-    DumpDawnToggles(m_Device);
-    DumpDeviceLimits(m_Device);
-    DumpDeviceFeatures(m_Device);
-
-    return Result<>::Ok;
-}
-
-Result<>
-GpuHelper::CreateTask::Configure()
-{
-    MLG_CHECK(Stage::CreatingDevice == m_Stage, "Task is not in the correct state");
-
-    int width{ 0 }, height{ 0 };
-    SDL_GetWindowSize(m_Window, &width, &height);
-
-    auto surfaceFormat = ConfigureSurface(m_Adapter,
-        m_Device,
-        m_Surface,
-        static_cast<uint32_t>(width),
-        static_cast<uint32_t>(height));
-
-    MLG_CHECK(surfaceFormat);
-
-    m_SurfaceFormat = *surfaceFormat;
-
-    return Result<>::Ok;
 }
 
 ////////// GpuHelper
 
-GpuHelper::~GpuHelper()
+GpuHelper::GpuHelper(SDL_Window* window)
+    : m_Window(window)
 {
-    if(m_MetalView)
+}
+
+void
+GpuHelper::Update()
+{
+    if(m_Instance)
     {
-        SDL_Metal_DestroyView(m_MetalView);
-        m_MetalView = nullptr;
+        m_Instance.ProcessEvents();
     }
 
-    if(m_Window)
+    switch(m_Stage)
     {
-        SDL_DestroyWindow(m_Window);
-        m_Window = nullptr;
-        SDL_Quit();
+        case Stage::Begin:
+            MLG_INFO("Creating WGPU instance...");
+
+            m_Stage = Stage::CreatingAdapter;
+
+#if defined(__APPLE__)
+            if(SDL_MetalView metalView = SDL_Metal_CreateView(m_Window); !metalView)
+            {
+                MLG_ERROR("Failed to create Metal view");
+                m_Stage = Stage::Failed;
+                break;
+            }
+            else
+            {
+                m_MetalView = GpuHelper::SDL_MetalView_Ptr(metalView);
+            }
+#endif
+            if(auto instance = wgpu::CreateInstance(); !instance)
+            {
+                MLG_ERROR("Failed to create WGPU instance");
+                m_Stage = Stage::Failed;
+            }
+            else if(auto surface = CreateSurface(instance, m_Window, m_MetalView.get()); !surface)
+            {
+                MLG_ERROR("Failed to create surface");
+                m_Stage = Stage::Failed;
+            }
+            else if(!CreateAdapter(instance))
+            {
+                MLG_ERROR("Failed to create adapter");
+                m_Stage = Stage::Failed;
+            }
+            else
+            {
+                m_Instance = std::move(instance);
+                m_Surface = std::move(*surface);
+            }
+            break;
+
+        case Stage::CreatingAdapter:
+            break;
+
+        case Stage::CreateAdapterSucceeded:
+            MLG_INFO("Selected adapter:");
+            DumpAdapterInfo(m_Adapter);
+            DumpAdapterFeatures(m_Adapter);
+
+            m_Stage = Stage::CreatingDevice;
+            if(!CreateDevice())
+            {
+                MLG_ERROR("Failed to create device");
+                m_Stage = Stage::Failed;
+            }
+            break;
+
+        case Stage::CreateAdapterFailed:
+            MLG_ERROR("Failed to create adapter");
+            m_Stage = Stage::Failed;
+            break;
+
+        case Stage::CreatingDevice:
+            break;
+
+        case Stage::CreateDeviceSucceeded:
+            MLG_INFO("Device created successfully");
+            DumpDawnToggles(m_Device);
+            DumpDeviceLimits(m_Device);
+            DumpDeviceFeatures(m_Device);
+
+            if(!ReconfigureSurface())
+            {
+                MLG_ERROR("Failed to reconfigure surface");
+                m_Stage = Stage::Failed;
+            }
+            else if(auto defaultTexture = CreateDefaultTexture(*this); !defaultTexture)
+            {
+                MLG_ERROR("Failed to create default texture");
+                m_Stage = Stage::Failed;
+            }
+            else
+            {
+                m_DefaultTexture = std::move(*defaultTexture);
+                m_Stage = Stage::Ready;
+            }
+            break;
+
+        case Stage::CreateDeviceFailed:
+            MLG_ERROR("Failed to create device");
+            m_Stage = Stage::Failed;
+            break;
+
+        case Stage::Ready:
+        case Stage::Failed:
+            break;
     }
+}
+
+bool
+GpuHelper::IsPending() const
+{
+    return m_Stage != Stage::Ready && m_Stage != Stage::Failed;
+}
+
+bool
+GpuHelper::IsReady() const
+{
+    return m_Stage == Stage::Ready;
 }
 
 SDL_Window*
@@ -886,18 +603,7 @@ GpuHelper::GetSwapChainTexture() const
         MLG_WARN("Failed to acquire current surface texture: Lost");
     }
 
-    // Attempt to reconfigure the surface and acquire the texture again
-    m_Surface.Unconfigure();
-
-    auto surfaceFormat = ConfigureSurface(m_Adapter,
-        GetDevice(),
-        m_Surface,
-        GetScreenDimensions().GetWidth(),
-        GetScreenDimensions().GetHeight());
-
-    MLG_CHECK(surfaceFormat);
-
-    m_SurfaceFormat = *surfaceFormat;
+    MLG_CHECK(ReconfigureSurface(), "Failed to reconfigure surface");
 
     // GetCurrentTexture writes directly to the provided surfaceTexture structure
     // without releasing the previous texture. This ensures we start with a clean state.
@@ -954,12 +660,7 @@ GpuHelper::Resize(const uint32_t width, const uint32_t height)
     m_Surface.GetCurrentTexture(&currentTexture);
     if(width != currentTexture.texture.GetWidth() || height != currentTexture.texture.GetHeight())
     {
-        m_Surface.Unconfigure();
-
-        auto surfaceFormat = ConfigureSurface(m_Adapter, GetDevice(), m_Surface, width, height);
-        MLG_CHECK(surfaceFormat);
-
-        m_SurfaceFormat = *surfaceFormat;
+        MLG_CHECK(ReconfigureSurface(), "Failed to reconfigure surface");
     }
 
     return Result<>::Ok;
@@ -1105,21 +806,110 @@ GpuHelper::CreateTextureStagingBuffer(const uint32_t width,
 }
 
 // private:
-GpuHelper::GpuHelper(SDL_Window* window,
-    SDL_MetalView metalView,
-    wgpu::Instance instance,
-    wgpu::Adapter adapter,
-    wgpu::Device device,
-    wgpu::Surface surface,
-    wgpu::TextureFormat surfaceFormat)
-    : m_Window(window),
-      m_MetalView(metalView),
-      m_Instance(std::move(instance)),
-      m_Adapter(std::move(adapter)),
-      m_Device(std::move(device)),
-      m_Surface(std::move(surface)),
-      m_SurfaceFormat(surfaceFormat)
+
+Result<>
+GpuHelper::CreateAdapter(const wgpu::Instance& instance)
 {
+    MLG_CHECK(Stage::CreatingAdapter == m_Stage, "Task is not in the correct state");
+
+    MLG_INFO("Creating adapter...");
+
+    EnumerateAdapters();
+
+    auto requestAdapterCb = [](wgpu::RequestAdapterStatus status,
+                                wgpu::Adapter receivedAdapter,
+                                wgpu::StringView message,
+                                GpuHelper* gpuHelper)
+    {
+        if(status != wgpu::RequestAdapterStatus::Success)
+        {
+            MLG_ERROR("RequestAdapter failed: {}", std::string_view(message.data, message.length));
+            gpuHelper->m_Stage = GpuHelper::Stage::CreateAdapterFailed;
+        }
+        else
+        {
+            gpuHelper->m_Adapter = std::move(receivedAdapter);
+            gpuHelper->m_Stage = GpuHelper::Stage::CreateAdapterSucceeded;
+        }
+    };
+
+    instance.RequestAdapter(nullptr,
+        wgpu::CallbackMode::AllowProcessEvents,
+        requestAdapterCb,
+        this);
+
+    return Result<>::Ok;
+}
+
+Result<>
+GpuHelper::CreateDevice()
+{
+    MLG_CHECK(Stage::CreatingDevice == m_Stage, "Task is not in the correct state");
+
+    MLG_INFO("Creating device...");
+
+    constexpr std::pair<wgpu::FeatureName, const char*> kRequiredFeatures[] = //
+        {
+            { wgpu::FeatureName::CoreFeaturesAndLimits, "CoreFeaturesAndLimits" },
+            //{wgpu::FeatureName::IndirectFirstInstance, "IndirectFirstInstance"},
+            //{wgpu::FeatureName::MultiDrawIndirect, "MultiDrawIndirect"},
+            { wgpu::FeatureName::TextureCompressionBC, "TextureCompressionBC" },
+            { wgpu::FeatureName::TextureCompressionASTC, "TextureCompressionASTC" },
+        };
+
+    InlineVector<wgpu::FeatureName, std::size(kRequiredFeatures)> requiredFeatures;
+    for(const auto [feature, name] : kRequiredFeatures)
+    {
+        if(m_Adapter.HasFeature(feature))
+        {
+            requiredFeatures.emplace_back(feature);
+        }
+    }
+
+    const wgpu::Limits requiredLimits{};
+    /*requiredLimits.maxTextureDimension2D = 4096;
+    requiredLimits.maxBindGroups = 3;
+    requiredLimits.maxBindGroupsPlusVertexBuffers = 4;
+    requiredLimits.maxBindingsPerBindGroup = 4;
+    requiredLimits.maxStorageBuffersPerShaderStage = 3;
+    requiredLimits.maxUniformBuffersPerShaderStage = 3;*/
+
+    wgpu::DeviceDescriptor deviceDesc //
+        {
+            {
+                .nextInChain = nullptr,
+                .label = "MainDevice",
+                .requiredFeatureCount = requiredFeatures.size(),
+                .requiredFeatures = requiredFeatures.data(),
+                .requiredLimits = &requiredLimits,
+            },
+        };
+    deviceDesc.SetDeviceLostCallback(wgpu::CallbackMode::AllowProcessEvents, DeviceLostCb);
+    deviceDesc.SetUncapturedErrorCallback(UncapturedErrorCb);
+
+    auto requestDeviceCb = [](wgpu::RequestDeviceStatus status,
+                               wgpu::Device receivedDevice,
+                               wgpu::StringView message,
+                               GpuHelper* gpuHelper)
+    {
+        if(status != wgpu::RequestDeviceStatus::Success)
+        {
+            MLG_ERROR("RequestDevice failed: {}", std::string_view(message.data, message.length));
+            gpuHelper->m_Stage = GpuHelper::Stage::CreateDeviceFailed;
+        }
+        else
+        {
+            gpuHelper->m_Device = std::move(receivedDevice);
+            gpuHelper->m_Stage = GpuHelper::Stage::CreateDeviceSucceeded;
+        }
+    };
+
+    m_Adapter.RequestDevice(&deviceDesc,
+        wgpu::CallbackMode::AllowProcessEvents,
+        requestDeviceCb,
+        this);
+
+    return Result<>::Ok;
 }
 
 Result<wgpu::Buffer>
@@ -1127,6 +917,30 @@ GpuHelper::CreateBuffer(
     const size_t size, const wgpu::BufferUsage usage, const std::string_view name) const
 {
     return CreateGpuBuffer(*this, usage, size, BufferMappedState::Unmapped, name);
+}
+Result<>
+GpuHelper::ReconfigureSurface() const
+{
+    if(m_IsSurfaceConfigured)
+    {
+        m_Surface.Unconfigure();
+        m_IsSurfaceConfigured = false;
+    }
+
+    const Dimension2d screenDims = GetScreenDimensions();
+
+    auto surfaceFormat = ConfigureSurface(m_Adapter,
+        m_Device,
+        m_Surface,
+        static_cast<uint32_t>(screenDims.GetWidth()),
+        static_cast<uint32_t>(screenDims.GetHeight()));
+
+    MLG_CHECK(surfaceFormat);
+
+    m_SurfaceFormat = *surfaceFormat;
+
+    m_IsSurfaceConfigured = true;
+    return Result<>::Ok;
 }
 
 #ifndef __EMSCRIPTEN__

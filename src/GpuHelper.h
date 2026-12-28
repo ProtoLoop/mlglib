@@ -1,11 +1,9 @@
 #pragma once
 
-#include "CoopTask.h"
 #include "GpuTypes.h"
 #include "TextureFormat.h"
 #include "VecMath.h"
 
-#include <atomic>
 #include <memory>
 #include <string_view>
 
@@ -22,15 +20,18 @@ public:
     /// The alignment requirement for a row of texture data in bytes when uploading to the GPU.
     static constexpr size_t kTextureStrideAlignment = 256;
 
-    /// A task that creates a GpuHelper instance asynchronously.
-    class CreateTask;
-
-    GpuHelper() = delete;
-    ~GpuHelper();
+    explicit GpuHelper(SDL_Window* window);
+    ~GpuHelper() = default;
     GpuHelper(const GpuHelper&) = delete;
     GpuHelper& operator=(const GpuHelper&) = delete;
     GpuHelper(GpuHelper&&) = delete;
     GpuHelper& operator=(GpuHelper&&) = delete;
+
+    void Update();
+
+    bool IsPending() const;
+
+    bool IsReady() const;
 
     SDL_Window* GetWindow() const;
     const wgpu::Instance& GetInstance() const;
@@ -80,88 +81,45 @@ public:
     }
 
 private:
-    GpuHelper(SDL_Window* window,
-        SDL_MetalView metalView,
-        wgpu::Instance instance,
-        wgpu::Adapter adapter,
-        wgpu::Device device,
-        wgpu::Surface surface,
-        wgpu::TextureFormat surfaceFormat);
+
+    struct SDL_MetalView_Destroyer
+    {
+        void operator()(SDL_MetalView metalView) const;
+    };
+
+    using SDL_MetalView_Ptr = std::unique_ptr<std::remove_pointer_t<SDL_MetalView>, SDL_MetalView_Destroyer>;
+
+    enum class Stage
+    {
+        Begin,
+        CreatingAdapter,
+        CreateAdapterSucceeded,
+        CreateAdapterFailed,
+        CreatingDevice,
+        CreateDeviceSucceeded,
+        CreateDeviceFailed,
+        Ready,
+        Failed
+    };
+
+    Result<> CreateAdapter(const wgpu::Instance& instance);
+    Result<> CreateDevice();
 
     Result<wgpu::Buffer> CreateBuffer(
         const size_t size, const wgpu::BufferUsage usage, const std::string_view name) const;
 
+    Result<> ReconfigureSurface() const ;
+
+    Stage m_Stage{ Stage::Begin };
+
     SDL_Window* m_Window{ nullptr };
-    SDL_MetalView m_MetalView{ nullptr };
+    SDL_MetalView_Ptr m_MetalView{ nullptr };
     wgpu::Instance m_Instance{ nullptr };
     wgpu::Adapter m_Adapter{ nullptr };
     wgpu::Device m_Device{ nullptr };
     wgpu::Surface m_Surface{ nullptr };
     mutable wgpu::TextureFormat m_SurfaceFormat{ wgpu::TextureFormat::Undefined };
     wgpu::Texture m_DefaultTexture{ nullptr };
-};
 
-class GpuHelper::CreateTask : public ICoopTask<std::string_view>
-{
-public:
-    // Passed to the adapter request callback to store the result of the request.
-    struct AdapterRequestData
-    {
-        Result<WGPUAdapter> Result;
-        std::atomic<bool> IsComplete{ false };
-    };
-
-    // Passed to the device request callback to store the result of the request.
-    struct DeviceRequestData
-    {
-        Result<WGPUDevice> Result;
-        std::atomic<bool> IsComplete{ false };
-    };
-
-    CreateTask() = default;
-    ~CreateTask() override;
-    CreateTask(const CreateTask&) = delete;
-    CreateTask& operator=(const CreateTask&) = delete;
-    CreateTask(CreateTask&&) = delete;
-    CreateTask& operator=(CreateTask&&) = delete;
-
-    Result<std::unique_ptr<GpuHelper>> Take();
-
-private:
-    friend GpuHelper;
-
-    enum class Stage
-    {
-        None,
-        CreateAdapter,
-        CreatingAdapter,
-        CreatingDevice,
-        Succeeded,
-        Failed
-    };
-
-    Result<> OnStart(const std::string_view appName) override;
-
-    void OnUpdate() override;
-
-    Result<> CreateAdapter();
-    Result<> FinalizeAdapter();
-    Result<> CreateDevice();
-    Result<> FinalizeDevice();
-    Result<> Configure();
-
-    AdapterRequestData m_AdapterRequestData;
-    DeviceRequestData m_DeviceRequestData;
-
-    SDL_Window* m_Window{ nullptr };
-    SDL_MetalView m_MetalView{ nullptr };
-    wgpu::Instance m_Instance{ nullptr };
-    wgpu::Adapter m_Adapter{ nullptr };
-    wgpu::Device m_Device{ nullptr };
-    wgpu::Surface m_Surface{ nullptr };
-    mutable wgpu::TextureFormat m_SurfaceFormat{ wgpu::TextureFormat::Undefined };
-
-    Stage m_Stage{ Stage::None };
-
-    bool m_Consumed{ false };
+    mutable bool m_IsSurfaceConfigured{ false };
 };

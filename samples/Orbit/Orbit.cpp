@@ -2,6 +2,7 @@
 #include "CommonActionIds.h"
 #include "DevUi.h"
 #include "GpuHelper.h"
+#include "IGame.h"
 #include "ImGuiRenderer.h"
 #include "Level.h"
 #include "PerfMetrics.h"
@@ -10,7 +11,6 @@
 #include "SceneTypes.h"
 #include "ShapeDefs.h"
 #include "System.h"
-#include "SystemCreateTask.h"
 #include "ThreadPool.h"
 #include "View.h"
 
@@ -20,12 +20,11 @@
 #include <ranges>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_scancode.h>
-#include <thread>
 #include <vector>
 
 namespace
 {
-constexpr const char* kAppName = "Orbit";
+constexpr const char* kGameName = "Orbit";
 
 constexpr float kPhysicsFps = 120.0f;
 constexpr float kPhysicsTimeStep = 1.0f / kPhysicsFps;
@@ -44,8 +43,8 @@ struct PerfCounterGlobals
     static inline PerfCounter TotalEnergy{ { .Name = "Energy.Total" } };
 };
 
-Result<std::unique_ptr<Level>>
-LoadLevel(System& system)
+SceneDef
+CreateSceneDef()
 {
     [[maybe_unused]] constexpr float kBallRadius = 1.0f;
     [[maybe_unused]] constexpr float kBoxExtent = kBallRadius * 2;
@@ -157,24 +156,11 @@ LoadLevel(System& system)
         modelDefs.push_back(model.Def);
     }
 
-    SceneDef sceneDef //
+    return SceneDef //
         {
             .ModelDefs = std::move(modelDefs),
             .NodeDefs = std::move(nodeDefs),
         };
-
-    auto createTaskResult = Level::CreateFromSceneDef(system, std::move(sceneDef));
-    MLG_CHECK(createTaskResult, "Failed to create level from scene definition");
-
-    auto levelCreateTask = std::move(*createTaskResult);
-
-    while(levelCreateTask->IsRunning())
-    {
-        system.GetFileFetcher().Tick();
-        levelCreateTask->Update();
-    }
-
-    return levelCreateTask->Take();
 }
 
 /// Applies random linear velocities to all bodies in the physics scene.
@@ -577,48 +563,236 @@ ComputeKineticEnergy(const Scene& scene)
     return kineticEnergy;
 }
 
-Result<>
-MainLoop()
+class OrbitApp : public IGame
 {
-    DevUi devUi;
+public:
+    OrbitApp() = default;
+    ~OrbitApp() override = default;
+    OrbitApp(const OrbitApp&) = delete;
+    OrbitApp& operator=(const OrbitApp&) = delete;
+    OrbitApp(OrbitApp&&) = delete;
+    OrbitApp& operator=(OrbitApp&&) = delete;
 
-    System::CreateTask sysCreateTask;
+    void Tick(System& system) override;
 
-    MLG_CHECK(sysCreateTask.Start(kAppName));
-
-    while(sysCreateTask.IsRunning())
+    bool IsRunning() const override
     {
-        sysCreateTask.Update();
+        return m_Stage != Stage::Stopped;
     }
 
-    auto systemResult = sysCreateTask.Take();
-    MLG_CHECK(systemResult, "Failed to get create System");
+private:
+    enum class Stage
+    {
+        Init,
+        CreatingLevel,
+        Running,
+        Stopped
+    };
 
-    std::unique_ptr<System> system = std::move(*systemResult);
+    Result<> Init(System& system);
 
-    const GpuHelper& gpuHelper = system->GetGpuHelper();
+    std::unique_ptr<Level::CreateTask> m_LevelCreateTask;
 
-    auto loadResult = LoadLevel(*system);
-    MLG_CHECK(loadResult);
+    std::unique_ptr<Level> m_Level;
 
-    std::unique_ptr<Level> level = std::move(*loadResult);
+    std::optional<CameraActor> m_CameraActor;
 
-    Scene& scene = level->GetScene();
-    View& view = level->GetView();
+    bool m_PauseSim{false};
+    bool m_IsCameraActive{false};
 
-    ApplyRandomVelocities(scene);
+    std::vector<glm::vec3> m_SavedLinearVel;
+    std::vector<glm::vec3> m_SavedAngularVel;
 
-    CameraNode& cameraNode = scene.GetAllCameraNodes().front();
-    CameraActor cameraActor(system->GetInputMapper(), cameraNode);
+    DevUi m_DevUi;
 
-    constexpr float kInitialCameraDistance = 40.0f;
-    constexpr glm::vec3 kInitialCameraPos{ 0, 0, -kInitialCameraDistance };
+    Timer m_FrameTimer;
 
-    cameraActor.SetTranslation(kInitialCameraPos);
+    Stage m_Stage{ Stage::Init };
+};
 
-    bool pauseSim = false;
+void
+OrbitApp::Tick(System& system)
+{
+    switch(m_Stage)
+    {
+        case Stage::Init:
+            if(Init(system))
+            {
+                m_Stage = Stage::CreatingLevel;
+            }
+            else
+            {
+                MLG_ERROR("Failed to initialize OrbitApp");
+                m_Stage = Stage::Stopped;
+            }
+            return;
 
-    const ActionMapping actionMappings[] //
+        case Stage::CreatingLevel:
+            if(m_LevelCreateTask->IsRunning())
+            {
+                m_LevelCreateTask->Update();
+            }
+            else
+            {
+                auto levelResult = m_LevelCreateTask->Take();
+
+                if(!MLG_VERIFY(levelResult, "Failed to create Level"))
+                {
+                    m_Stage = Stage::Stopped;
+                }
+                else
+                {
+                    m_Level = std::move(*levelResult);
+                    Scene& scene = m_Level->GetScene();
+                    ApplyRandomVelocities(scene);
+                    CameraNode& cameraNode = scene.GetAllCameraNodes().front();
+                    m_CameraActor.emplace(system.GetInputMapper(), cameraNode);
+                    constexpr float kInitialCameraDistance = 40.0f;
+                    constexpr glm::vec3 kInitialCameraPos{ 0, 0, -kInitialCameraDistance };
+                    m_CameraActor->SetTranslation(kInitialCameraPos);
+
+                    m_Stage = Stage::Running;
+                }
+
+                m_LevelCreateTask.reset();
+            }
+            return;
+        case Stage::Running:
+            break;
+        case Stage::Stopped:
+            return;
+    }
+    MLG_SCOPED_TIMER(" Frame");
+
+    const float elapsedSeconds = m_FrameTimer.GetElapsedSeconds();
+
+    m_FrameTimer.Restart();
+
+    if(system.ShouldQuit())
+    {
+        m_Stage = Stage::Stopped;
+        return;
+    }
+
+    if(system.IsMinimized())
+    {
+        return;
+    }
+
+    const InputMapper& inputMapper = system.GetInputMapper();
+
+    if(inputMapper.IsActionTriggered(CommonActionIds::Quit))
+    {
+        system.PostQuitEvent();
+    }
+    if(inputMapper.IsActionTriggered(CommonActionIds::CaptureMouse))
+    {
+        m_IsCameraActive = true;
+        system.SetMouseCaptured(true);
+    }
+    if(inputMapper.IsActionTriggered(CommonActionIds::ReleaseMouse))
+    {
+        m_IsCameraActive = false;
+        system.SetMouseCaptured(false);
+    }
+    if(inputMapper.IsActionTriggered(Explode))
+    {
+        constexpr float kImpulseMagnitude = 5.0f;
+        ApplyExplosionImpulse(m_Level->GetScene(), kImpulseMagnitude);
+    }
+    if(inputMapper.IsActionTriggered(StopAll))
+    {
+        StopAllMovement(m_Level->GetScene());
+    }
+    if(inputMapper.IsActionTriggered(Pause))
+    {
+        m_PauseSim = !m_PauseSim;
+
+        const std::span physNodes = m_Level->GetScene().GetAllPhysicsNodes();
+
+        if(m_PauseSim)
+        {
+            // Disabling physics nodes clears their velocities, so we save them first.
+            m_SavedLinearVel.clear();
+            m_SavedAngularVel.clear();
+            m_SavedLinearVel.reserve(physNodes.size());
+            m_SavedAngularVel.reserve(physNodes.size());
+
+            for(const PhysicsNode& physicsNode : physNodes)
+            {
+                m_SavedLinearVel.push_back(physicsNode.GetLinearVelocity());
+                m_SavedAngularVel.push_back(physicsNode.GetAngularVelocity());
+            }
+        }
+
+        for(const PhysicsNode& physicsNode : physNodes)
+        {
+            MLG_ABORTIF(!m_Level->GetScene().SetActive(physicsNode, !m_PauseSim));
+        }
+
+        if(!m_PauseSim)
+        {
+            // Restore saved velocities after re-enabling physics nodes.
+            for(size_t i = 0; i < physNodes.size(); ++i)
+            {
+                physNodes[i].SetLinearVelocity(m_SavedLinearVel[i]);
+                physNodes[i].SetAngularVelocity(m_SavedAngularVel[i]);
+            }
+        }
+    }
+
+    if(m_IsCameraActive)
+    {
+        m_CameraActor->Update(inputMapper, elapsedSeconds);
+    }
+
+    Scene& scene = m_Level->GetScene();
+    View& view = m_Level->GetView();
+    const GpuHelper& gpuHelper = system.GetGpuHelper();
+
+    scene.Update(kPhysicsTimeStep);
+
+    if(!m_PauseSim)
+    {
+        ApplyGravity(scene, system.GetThreadPool());
+
+        const float kineticEnergy = ComputeKineticEnergy(scene);
+        const double totalEnergy = kineticEnergy + PerfCounterGlobals::TotalPE.GetValue();
+
+        PerfCounterGlobals::TotalKE.Set(kineticEnergy);
+        PerfCounterGlobals::TotalEnergy.Set(totalEnergy);
+    }
+
+    auto target = gpuHelper.GetSwapChainTexture();
+    MLG_ABORTIF(!target, "Failed to get swap chain texture");
+
+    if(ImGui::GetFrameCount() > 1)
+    {
+        // ImGui must render at least one frame to calculate panel sizes.
+
+        const Rect& viewPanelRect = m_DevUi.GetViewPanelRect();
+
+        MLG_ABORTIF(!view.Render(viewPanelRect.GetDimensions()));
+        MLG_ABORTIF(!view.Composite(*target, viewPanelRect));
+    }
+
+    auto renderGui = [&]() { return m_DevUi.Render(); };
+
+    const ImGuiRenderer& imGuiRenderer = system.GetImGuiRenderer();
+    MLG_ABORTIF(!imGuiRenderer.Render(gpuHelper.GetDevice(), *target, renderGui));
+}
+
+Result<>
+OrbitApp::Init(System& system)
+{
+    SceneDef sceneDef = CreateSceneDef();
+
+    auto createTaskResult = Level::CreateFromSceneDef(system, std::move(sceneDef));
+    MLG_CHECK(createTaskResult, "Failed to create level from scene definition");
+
+    m_LevelCreateTask = std::move(*createTaskResult);
+
+    constexpr ActionMapping actionMappings[] //
         {
             {
                 .ActionId = CommonActionIds::Quit,
@@ -646,155 +820,20 @@ MainLoop()
             },
         };
 
-    MLG_CHECK(system->GetInputMapper().AddActionMappings(actionMappings));
-
-    Timer frameTimer;
-
-    bool isCameraActorActive = false;
-
-    std::vector<glm::vec3> savedLinearVel;
-    std::vector<glm::vec3> savedAngularVel;
-
-    while(!system->ShouldQuit())
-    {
-        MLG_SCOPED_TIMER(" Frame");
-
-        const float elapsedSeconds = frameTimer.GetElapsedSeconds();
-
-        frameTimer.Restart();
-
-        system->ProcessEvents();
-
-        if(system->IsMinimized())
-        {
-            std::this_thread::yield();
-            continue;
-        }
-
-        if(system->ShouldQuit())
-        {
-            break;
-        }
-
-        const InputMapper& inputMapper = system->GetInputMapper();
-
-        if(inputMapper.IsActionTriggered(CommonActionIds::Quit))
-        {
-            System::PostQuitEvent();
-        }
-        if(inputMapper.IsActionTriggered(CommonActionIds::CaptureMouse))
-        {
-            isCameraActorActive = true;
-            system->SetMouseCaptured(true);
-        }
-        if(inputMapper.IsActionTriggered(CommonActionIds::ReleaseMouse))
-        {
-            isCameraActorActive = false;
-            system->SetMouseCaptured(false);
-        }
-        if(inputMapper.IsActionTriggered(Explode))
-        {
-            constexpr float kImpulseMagnitude = 5.0f;
-            ApplyExplosionImpulse(scene, kImpulseMagnitude);
-        }
-        if(inputMapper.IsActionTriggered(StopAll))
-        {
-            StopAllMovement(scene);
-        }
-        if(inputMapper.IsActionTriggered(Pause))
-        {
-            pauseSim = !pauseSim;
-
-            const std::span physNodes = scene.GetAllPhysicsNodes();
-
-            if(pauseSim)
-            {
-                // Disabling physics nodes clears their velocities, so we save them first.
-                savedLinearVel.clear();
-                savedAngularVel.clear();
-                savedLinearVel.reserve(physNodes.size());
-                savedAngularVel.reserve(physNodes.size());
-
-                for(const PhysicsNode& physicsNode : physNodes)
-                {
-                    savedLinearVel.push_back(physicsNode.GetLinearVelocity());
-                    savedAngularVel.push_back(physicsNode.GetAngularVelocity());
-                }
-            }
-
-            for(const PhysicsNode& physicsNode : physNodes)
-            {
-                MLG_CHECK(scene.SetActive(physicsNode, !pauseSim));
-            }
-
-            if(!pauseSim)
-            {
-                // Restore saved velocities after re-enabling physics nodes.
-                for(size_t i = 0; i < physNodes.size(); ++i)
-                {
-                    physNodes[i].SetLinearVelocity(savedLinearVel[i]);
-                    physNodes[i].SetAngularVelocity(savedAngularVel[i]);
-                }
-            }
-        }
-
-        if(isCameraActorActive)
-        {
-            cameraActor.Update(inputMapper, elapsedSeconds);
-        }
-
-        scene.Update(kPhysicsTimeStep);
-
-        if(!pauseSim)
-        {
-            ApplyGravity(scene, system->GetThreadPool());
-
-            const float kineticEnergy = ComputeKineticEnergy(scene);
-            const double totalEnergy = kineticEnergy + PerfCounterGlobals::TotalPE.GetValue();
-
-            PerfCounterGlobals::TotalKE.Set(kineticEnergy);
-            PerfCounterGlobals::TotalEnergy.Set(totalEnergy);
-        }
-
-        auto target = gpuHelper.GetSwapChainTexture();
-        MLG_CHECK(target, "Failed to get swap chain texture");
-
-        if(ImGui::GetFrameCount() > 1)
-        {
-            // ImGui must render at least one frame to calculate panel sizes.
-
-            const Rect& viewPanelRect = devUi.GetViewPanelRect();
-
-            MLG_CHECK(view.Render(viewPanelRect.GetDimensions()));
-            MLG_CHECK(view.Composite(*target, viewPanelRect));
-        }
-
-        auto renderGui = [&]() { return devUi.Render(); };
-
-        const ImGuiRenderer& imGuiRenderer = system->GetImGuiRenderer();
-        MLG_CHECK(imGuiRenderer.Render(gpuHelper.GetDevice(), *target, renderGui));
-
-        {
-            MLG_SCOPED_TIMER("Present");
-            MLG_CHECK(gpuHelper.Present(), "Failed to present backbuffer");
-        }
-    }
-
-    PerfMetrics::LogCounters();
+    MLG_CHECK(system.GetInputMapper().AddActionMappings(actionMappings));
 
     return Result<>::Ok;
 }
 } // namespace
 
-int
-main(int /*argc*/, char** /*argv*/)
+std::string_view
+GetGameName()
 {
-    Log::SetLevel(Log::Level::Trace);
+    return kGameName;
+}
 
-    if(!MainLoop())
-    {
-        return -1;
-    }
-
-    return 0;
+std::unique_ptr<IGame>
+CreateGame()
+{
+    return std::make_unique<OrbitApp>();
 }

@@ -1,25 +1,24 @@
-#include "CameraActor.h"
+    #include "CameraActor.h"
 #include "CommonActionIds.h"
 #include "GpuColorPass.h"
 #include "GpuHelper.h"
+#include "IGame.h"
 #include "ImGuiRenderer.h"
 #include "InputMapper.h"
 #include "Level.h"
 #include "PerfMetrics.h"
 #include "Scene.h"
 #include "System.h"
-#include "SystemCreateTask.h"
 #include "VecMath.h"
 #include "View.h"
 
 #include <imgui.h>
-#include <SDL3/SDL_events.h>
-#include <string>
-#include <thread>
+#include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_scancode.h>
 
 namespace
 {
-constexpr const char* kAppName = "Viewer";
+constexpr const char* kGameName = "Viewer";
 
 Result<>
 RenderGui()
@@ -75,7 +74,7 @@ RenderGui()
     return Result<>::Ok;
 }
 
-Result<std::unique_ptr<Level>>
+Result<std::unique_ptr<Level::CreateTask>>
 LoadLevel(System& system, const FilePath& path)
 {
     const std::string_view extOrig = path.GetExtension();
@@ -107,59 +106,67 @@ LoadLevel(System& system, const FilePath& path)
         createTask = std::move(*createTaskResult);
     }
 
-    while(createTask->IsRunning())
-    {
-        system.GetFileFetcher().Tick();
-        createTask->Update();
-    }
-
-    return createTask->Take();
+    return createTask;
 }
 
-//constexpr const char* SPONZA_PATH = "main_sponza/NewSponza_Main_glTF_003.gltf";
+// constexpr const char* SPONZA_PATH = "main_sponza/NewSponza_Main_glTF_003.gltf";
 constexpr const char* SPONZA_PATH = "main_sponza_bin/NewSponza_Main_glTF_003.bin";
 
-Result<>
-MainLoop()
+class ViewerApp : public IGame
 {
-    System::CreateTask sysCreateTask;
+public:
+    ViewerApp() = default;
+    ~ViewerApp() override = default;
+    ViewerApp(const ViewerApp&) = delete;
+    ViewerApp& operator=(const ViewerApp&) = delete;
+    ViewerApp(ViewerApp&&) = delete;
+    ViewerApp& operator=(ViewerApp&&) = delete;
 
-    MLG_CHECK(sysCreateTask.Start(kAppName));
+    void Tick(System& system) override;
 
-    while(sysCreateTask.IsRunning())
+    bool IsRunning() const override
     {
-        sysCreateTask.Update();
+        return m_Stage != Stage::Stopped;
     }
 
-    auto systemResult = sysCreateTask.Take();
-    MLG_CHECK(systemResult, "Failed to create System");
-    std::unique_ptr<System> system = std::move(*systemResult);
+private:
+    enum class Stage
+    {
+        Init,
+        CreatingLevel,
+        Running,
+        Stopped
+    };
 
+    Result<> Init(System& system);
+
+    Result<> Render(System& system);
+
+    std::unique_ptr<Level::CreateTask> m_LevelCreateTask;
+
+    std::unique_ptr<Level> m_Level;
+
+    std::optional<CameraActor> m_CameraActor;
+
+    bool m_IsCameraActive{ false };
+
+    Timer m_FrameTimer;
+
+    Timer m_LevelCreateTimer;
+
+    Stage m_Stage{ Stage::Init };
+};
+
+Result<>
+ViewerApp::Init(System& system)
+{
+    m_LevelCreateTimer.Start();
     const auto sponzaModelPath = DirectoryPath::GetCurrentDirectory().Join(SPONZA_PATH);
     MLG_CHECK(sponzaModelPath, "Failed to get sponza model path");
+    auto loadLevelResult = LoadLevel(system, *sponzaModelPath);
+    MLG_CHECK(loadLevelResult, "Failed to load level");
 
-    auto loadResult = LoadLevel(*system, *sponzaModelPath);
-    MLG_CHECK(loadResult, "Failed to load resources");
-
-    const std::unique_ptr<Level> level = std::move(*loadResult);
-
-    View& view = level->GetView();
-    Scene& scene = level->GetScene();
-
-    const GpuHelper& gpuHelper = system->GetGpuHelper();
-
-    CameraNode& cameraNode = scene.GetAllCameraNodes().front();
-    CameraActor cameraActor(system->GetInputMapper(), cameraNode);
-
-    constexpr float kDefaultCameraHeight = 2.0f;
-    constexpr float kDefaultCameraYaw = 90.0f; // Degrees
-
-    const Radiansf cameraYaw = Radiansf::FromDegrees(kDefaultCameraYaw);
-    const UnitQuatf cameraRot = UnitQuatf(cameraYaw, glm::vec3{0,1,0});
-    const glm::vec3 cameraPos{ 0, kDefaultCameraHeight, 0 };
-
-    cameraActor.SetTranslation(cameraPos);
-    cameraActor.SetRotation(cameraRot);
+    m_LevelCreateTask = std::move(*loadLevelResult);
 
     constexpr ActionMapping actionMappings[] //
         {
@@ -177,85 +184,138 @@ MainLoop()
             },
         };
 
-    MLG_CHECK(system->GetInputMapper().AddActionMappings(actionMappings));
-
-    Timer frameTimer;
-
-    bool isCameraActorActive = false;
-
-    while(!system->ShouldQuit())
-    {
-        MLG_SCOPED_TIMER("Frame");
-
-        const float elapsedSeconds = frameTimer.GetElapsedSeconds();
-
-        frameTimer.Restart();
-
-        system->ProcessEvents();
-
-        if(system->IsMinimized())
-        {
-            std::this_thread::yield();
-            continue;
-        }
-
-        if(system->ShouldQuit())
-        {
-            break;
-        }
-
-        const InputMapper& inputMapper = system->GetInputMapper();
-
-        if(inputMapper.IsActionTriggered(CommonActionIds::Quit))
-        {
-            System::PostQuitEvent();
-        }
-        if(inputMapper.IsActionTriggered(CommonActionIds::CaptureMouse))
-        {
-            isCameraActorActive = true;
-            system->SetMouseCaptured(true);
-        }
-        if(inputMapper.IsActionTriggered(CommonActionIds::ReleaseMouse))
-        {
-            isCameraActorActive = false;
-            system->SetMouseCaptured(false);
-        }
-
-        if(isCameraActorActive)
-        {
-            cameraActor.Update(inputMapper, elapsedSeconds);
-        }
-
-        scene.Update(elapsedSeconds);
-
-        auto target = gpuHelper.GetSwapChainTexture();
-        MLG_CHECK(target, "Failed to get swap chain texture");
-
-        MLG_CHECK(view.Render(gpuHelper.GetScreenDimensions()));
-        MLG_CHECK(view.Composite(*target));
-
-        const ImGuiRenderer& imGuiRenderer = system->GetImGuiRenderer();
-        MLG_CHECK(imGuiRenderer.Render(gpuHelper.GetDevice(), *target, RenderGui));
-
-        MLG_CHECK(gpuHelper.Present(), "Failed to present backbuffer");
-    }
-
-    PerfMetrics::LogCounters();
+    MLG_CHECK(system.GetInputMapper().AddActionMappings(actionMappings));
 
     return Result<>::Ok;
 }
 
-} // namespace
-
-int
-main(int /*argc*/, char** /*argv*/)
+void
+ViewerApp::Tick(System& system)
 {
-    Log::SetLevel(Log::Level::Trace);
-
-    if(!MainLoop())
+    switch(m_Stage)
     {
-        return -1;
+        case Stage::Init:
+            if(Init(system))
+            {
+                m_Stage = Stage::CreatingLevel;
+            }
+            else
+            {
+                MLG_ERROR("Failed to initialize ViewerApp");
+                m_Stage = Stage::Stopped;
+            }
+            return;
+
+        case Stage::CreatingLevel:
+            if(m_LevelCreateTask->IsRunning())
+            {
+                m_LevelCreateTask->Update();
+            }
+            else
+            {
+                m_LevelCreateTimer.Stop();
+                MLG_INFO("Level create time: {} seconds", m_LevelCreateTimer.GetElapsedSeconds());
+
+                auto levelResult = m_LevelCreateTask->Take();
+
+                if(!MLG_VERIFY(levelResult, "Failed to create Level"))
+                {
+                    m_Stage = Stage::Stopped;
+                }
+                else
+                {
+                    m_Level = std::move(*levelResult);
+                    Scene& scene = m_Level->GetScene();
+                    CameraNode& cameraNode = scene.GetAllCameraNodes().front();
+                    m_CameraActor.emplace(system.GetInputMapper(), cameraNode);
+
+                    constexpr float kDefaultCameraHeight = 2.0f;
+                    constexpr float kDefaultCameraYaw = 90.0f; // Degrees
+
+                    const Radiansf cameraYaw = Radiansf::FromDegrees(kDefaultCameraYaw);
+                    const UnitQuatf cameraRot = UnitQuatf(cameraYaw, glm::vec3{ 0, 1, 0 });
+                    const glm::vec3 cameraPos{ 0, kDefaultCameraHeight, 0 };
+
+                    m_CameraActor->SetTranslation(cameraPos);
+                    m_CameraActor->SetRotation(cameraRot);
+
+                    m_Stage = Stage::Running;
+                }
+
+                m_LevelCreateTask.reset();
+            }
+            return;
+        case Stage::Running:
+            break;
+        case Stage::Stopped:
+            return;
     }
 
-    return 0;
+    MLG_SCOPED_TIMER("Frame");
+
+    const float elapsedSeconds = m_FrameTimer.GetElapsedSeconds();
+
+    m_FrameTimer.Restart();
+
+    if(system.ShouldQuit())
+    {
+        m_Stage = Stage::Stopped;
+        return;
+    }
+
+    if(system.IsMinimized())
+    {
+        return;
+    }
+
+    const InputMapper& inputMapper = system.GetInputMapper();
+
+    if(inputMapper.IsActionTriggered(CommonActionIds::Quit))
+    {
+        system.PostQuitEvent();
+    }
+    if(inputMapper.IsActionTriggered(CommonActionIds::CaptureMouse))
+    {
+        m_IsCameraActive = true;
+        system.SetMouseCaptured(true);
+    }
+    if(inputMapper.IsActionTriggered(CommonActionIds::ReleaseMouse))
+    {
+        m_IsCameraActive = false;
+        system.SetMouseCaptured(false);
+    }
+
+    if(m_IsCameraActive)
+    {
+        m_CameraActor->Update(inputMapper, elapsedSeconds);
+    }
+
+    Scene& scene = m_Level->GetScene();
+    View& view = m_Level->GetView();
+    const GpuHelper& gpuHelper = system.GetGpuHelper();
+
+    scene.Update(elapsedSeconds);
+
+    auto target = gpuHelper.GetSwapChainTexture();
+    MLG_ABORTIF(!target, "Failed to get swap chain texture");
+
+    MLG_ABORTIF(!view.Render(gpuHelper.GetScreenDimensions()));
+    MLG_ABORTIF(!view.Composite(*target));
+
+    const ImGuiRenderer& imGuiRenderer = system.GetImGuiRenderer();
+    MLG_ABORTIF(!imGuiRenderer.Render(gpuHelper.GetDevice(), *target, RenderGui));
+}
+
+} // namespace
+
+std::string_view
+GetGameName()
+{
+    return kGameName;
+}
+
+std::unique_ptr<IGame>
+CreateGame()
+{
+    return std::make_unique<ViewerApp>();
 }

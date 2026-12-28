@@ -1,6 +1,7 @@
 #include "CameraActor.h"
 #include "CommonActionIds.h"
 #include "GpuHelper.h"
+#include "IGame.h"
 #include "ImGuiRenderer.h"
 #include "Level.h"
 #include "Log.h"
@@ -8,19 +9,18 @@
 #include "ResourceBundle.h"
 #include "Scene.h"
 #include "ShapeDefs.h"
-#include "Shell.h"
 #include "System.h"
-#include "VecMath.h"
 #include "View.h"
 
 #include <imgui.h>
 #include <memory>
 #include <optional>
-#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_scancode.h>
 
 namespace
 {
-constexpr const char* kAppName = "Translucent";
+constexpr const char* kGameName = "Translucent";
 
 Result<>
 RenderGui()
@@ -101,7 +101,7 @@ CreateScene()
     return sceneDef;
 }
 
-class TranslucentApp : public ICoopTask<System&>
+class TranslucentApp : public IGame
 {
 public:
     TranslucentApp() = default;
@@ -111,24 +111,27 @@ public:
     TranslucentApp(TranslucentApp&&) = delete;
     TranslucentApp& operator=(TranslucentApp&&) = delete;
 
+    void Tick(System& system) override;
+
+    bool IsRunning() const override
+    {
+        return m_Stage != Stage::Stopped;
+    }
+
 private:
     enum class Stage
     {
-        None,
+        Init,
         CreatingLevel,
         Running,
         Stopped
     };
 
-    Result<> OnStart(System& system) override;
+    Result<> Init(System& system);
 
-    void OnUpdate() override;
+    Result<> Render(System& system);
 
-    Result<> Render();
-
-    Result<> AddActionMappings();
-
-    System* m_System{ nullptr };
+    static Result<> AddActionMappings(InputMapper& inputMapper);
 
     std::unique_ptr<Level::CreateTask> m_LevelCreateTask;
 
@@ -138,18 +141,12 @@ private:
     Timer m_FrameTimer;
     bool m_IsCameraActorActive{ false };
 
-    Stage m_Stage{ Stage::None };
+    Stage m_Stage{ Stage::Init };
 };
 
 Result<>
-TranslucentApp::OnStart(System& system)
+TranslucentApp::Init(System& system)
 {
-    MLG_CHECK(Stage::None == m_Stage, "Task has already been started");
-
-    m_Stage = Stage::Stopped;
-
-    m_System = &system;
-
     auto sceneDef = CreateScene();
     MLG_CHECK(sceneDef, "Failed to create SceneDef");
 
@@ -158,25 +155,29 @@ TranslucentApp::OnStart(System& system)
 
     m_LevelCreateTask = std::move(*createTaskResult);
 
-    m_Stage = Stage::CreatingLevel;
-
     return Result<>::Ok;
 }
 
 void
-TranslucentApp::OnUpdate()
+TranslucentApp::Tick(System& system)
 {
-    MLG_ASSERT(m_System);
-
     const float elapsedSeconds = m_FrameTimer.GetElapsedSeconds();
 
     m_FrameTimer.Restart();
 
     switch(m_Stage)
     {
-        case Stage::None:
-            MLG_ABORT("Task is not running");
-            break;
+        case Stage::Init:
+            if(Init(system))
+            {
+                m_Stage = Stage::CreatingLevel;
+            }
+            else
+            {
+                MLG_ERROR("Failed to initialize TranslucentApp");
+                m_Stage = Stage::Stopped;
+            }
+            return;
 
         case Stage::CreatingLevel:
             if(m_LevelCreateTask->IsRunning())
@@ -195,7 +196,7 @@ TranslucentApp::OnUpdate()
                 {
                     m_Level = std::move(*levelResult);
 
-                    if(!AddActionMappings())
+                    if(!AddActionMappings(system.GetInputMapper()))
                     {
                         MLG_ERROR("Failed to add action mappings");
                         m_Stage = Stage::Stopped;
@@ -203,7 +204,7 @@ TranslucentApp::OnUpdate()
                     else
                     {
                         CameraNode& cameraNode = m_Level->GetScene().GetAllCameraNodes().front();
-                        m_CameraActor.emplace(m_System->GetInputMapper(), cameraNode);
+                        m_CameraActor.emplace(system.GetInputMapper(), cameraNode);
                         m_CameraActor->SetTranslation({ 0, 0, -4 });
                         m_Stage = Stage::Running;
                     }
@@ -214,37 +215,37 @@ TranslucentApp::OnUpdate()
             break;
 
         case Stage::Running:
-            if(m_System->ShouldQuit())
+            if(system.ShouldQuit())
             {
                 m_Stage = Stage::Stopped;
             }
-            else if(!m_System->IsMinimized())
+            else if(!system.IsMinimized())
             {
-                const InputMapper& inputMapper = m_System->GetInputMapper();
+                const InputMapper& inputMapper = system.GetInputMapper();
 
                 if(inputMapper.IsActionTriggered(CommonActionIds::Quit))
                 {
-                    System::PostQuitEvent();
+                    system.PostQuitEvent();
                 }
                 if(inputMapper.IsActionTriggered(CommonActionIds::CaptureMouse))
                 {
                     m_IsCameraActorActive = true;
-                    m_System->SetMouseCaptured(true);
+                    system.SetMouseCaptured(true);
                 }
                 if(inputMapper.IsActionTriggered(CommonActionIds::ReleaseMouse))
                 {
                     m_IsCameraActorActive = false;
-                    m_System->SetMouseCaptured(false);
+                    system.SetMouseCaptured(false);
                 }
 
                 if(m_IsCameraActorActive)
                 {
-                    m_CameraActor->Update(m_System->GetInputMapper(), elapsedSeconds);
+                    m_CameraActor->Update(system.GetInputMapper(), elapsedSeconds);
                 }
 
                 m_Level->GetScene().Update(elapsedSeconds);
 
-                if(!MLG_VERIFY(Render(), "Failed to render view"))
+                if(!MLG_VERIFY(Render(system), "Failed to render view"))
                 {
                     m_Stage = Stage::Stopped;
                 }
@@ -252,17 +253,14 @@ TranslucentApp::OnUpdate()
             break;
 
         case Stage::Stopped:
-            SetComplete();
             break;
     }
 }
 
 Result<>
-TranslucentApp::Render()
+TranslucentApp::Render(System& system)
 {
-    MLG_ASSERT(m_System);
-
-    const GpuHelper& gpuHelper = m_System->GetGpuHelper();
+    const GpuHelper& gpuHelper = system.GetGpuHelper();
 
     MLG_CHECK(m_Level->GetView().Render(gpuHelper.GetScreenDimensions()),
         "Failed to render view");
@@ -272,14 +270,14 @@ TranslucentApp::Render()
 
     MLG_CHECK(m_Level->GetView().Composite(*targetResult), "Failed to composite view");
 
-    MLG_CHECK(m_System->GetImGuiRenderer().Render(gpuHelper.GetDevice(), *targetResult, RenderGui),
+    MLG_CHECK(system.GetImGuiRenderer().Render(gpuHelper.GetDevice(), *targetResult, RenderGui),
         "Failed to render ImGui");
 
     return Result<>::Ok;
 }
 
 Result<>
-TranslucentApp::AddActionMappings()
+TranslucentApp::AddActionMappings(InputMapper& inputMapper)
 {
     static constexpr ActionMapping actionMappings[] //
         {
@@ -297,44 +295,18 @@ TranslucentApp::AddActionMappings()
             },
         };
 
-    return m_System->GetInputMapper().AddActionMappings(actionMappings);
+    return inputMapper.AddActionMappings(actionMappings);
+}
+}// namespace
+
+std::string_view
+GetGameName()
+{
+    return kGameName;
 }
 
-void
-Run()
+std::unique_ptr<IGame>
+CreateGame()
 {
-    static TranslucentApp app;
-    static Shell shell(app);
-    static bool started = false;
-
-    if(!started)
-    {
-        started = true;
-        if(!shell.Start(kAppName))
-        {
-            MLG_ERROR("Failed to start Shell");
-            return;
-        }
-    }
-
-    if(shell.IsRunning())
-    {
-        shell.Update();
-    }
-    else
-    {
-        emscripten_cancel_main_loop();
-    }
-}
-
-} // namespace
-
-int
-main(int /*argc*/, char** /*argv*/)
-{
-    Log::SetLevel(Log::Level::Trace);
-
-    emscripten_set_main_loop(Run, 0, 1);
-
-    return 0;
+    return std::make_unique<TranslucentApp>();
 }

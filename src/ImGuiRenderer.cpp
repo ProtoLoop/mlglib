@@ -7,14 +7,23 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_wgpu.h>
 
-Result<std::unique_ptr<ImGuiRenderer>>
-ImGuiRenderer::Create(const GpuHelper& gpuHelper)
+void
+ImGuiRenderer::ImGuiContext_Destroyer::operator()(
+    ImGuiContext* context) const
+{
+    if(context)
+    {
+        ImGui::DestroyContext(context);
+    }
+}
+
+ImGuiRenderer::ImGuiRenderer(const GpuHelper& gpuHelper)
 {
     // Setup Dear ImGui context
     IMGUI_CHECKVERSION();
     ImGuiContext* context = ImGui::CreateContext();
 
-    MLG_CHECK(context, "Failed to create ImGui context");
+    m_Context = ImGuiRenderer::ImGuiContextPtr(context);
 
     ImGuiIO& io = ImGui::GetIO();
     (void)io;
@@ -37,8 +46,6 @@ ImGuiRenderer::Create(const GpuHelper& gpuHelper)
     init_info.RenderTargetFormat = static_cast<WGPUTextureFormat>(gpuHelper.GetSwapChainFormat());
     init_info.DepthStencilFormat = WGPUTextureFormat_Undefined;
     ImGui_ImplWGPU_Init(&init_info);
-
-    return std::unique_ptr<ImGuiRenderer>(new ImGuiRenderer(context));
 }
 
 ImGuiRenderer::~ImGuiRenderer()
@@ -47,14 +54,11 @@ ImGuiRenderer::~ImGuiRenderer()
     {
         // nothing to do
         return;
-        ;
     }
 
     ImGui_ImplWGPU_Shutdown();
     ImGui_ImplSDL3_Shutdown();
-    ImGui::DestroyContext(m_Context);
-
-    m_Context = nullptr;
+    m_Context.reset();
 }
 
 // private:

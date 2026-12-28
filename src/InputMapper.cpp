@@ -164,24 +164,22 @@ InputMapper::AddActionMappings(const std::span<const ActionMapping> mappings)
     const auto uniqueEnd = std::ranges::unique(m_SortedActionMappings, equalTo);
     m_SortedActionMappings.erase(uniqueEnd.begin(), uniqueEnd.end());
 
-    const std::span curActionStats(m_SortedActionStates);
+    const std::span curActionStates(m_SortedActionStates);
 
+    // Add new action states for any mappings that don't already have an associated state.
     // Make sure not to overwrite existing action states, which might have state data.
     for(const ActionMapping& mapping : mappings)
     {
-        const auto it =
-            std::ranges::lower_bound(curActionStats, mapping.ActionId, {}, &ActionState::ActionId);
-
-        if(it == curActionStats.end() || it->ActionId != mapping.ActionId)
+        if(std::ranges::contains(m_SortedActionStates, mapping.ActionId, &ActionState::ActionId))
         {
-            m_SortedActionStates.push_back(ActionState{ .ActionId = mapping.ActionId });
+            continue;
         }
+
+        m_SortedActionStates.push_back(ActionState{ .ActionId = mapping.ActionId });
     }
 
     // Sort action states and remove duplicates.
     std::ranges::sort(m_SortedActionStates, {}, &ActionState::ActionId);
-    const auto dupRange = std::ranges::unique(m_SortedActionStates, {}, &ActionState::ActionId);
-    m_SortedActionStates.erase(dupRange.begin(), dupRange.end());
 
     return Result<>::Ok;
 }
@@ -214,15 +212,50 @@ InputMapper::Clear()
 }
 
 void
-InputMapper::BeginFrame()
+InputMapper::ProcessInput()
 {
-    MLG_ASSERT(!m_InFrame, "BeginFrame() called without a matching EndFrame()");
-    m_InFrame = true;
-
     for(auto& actionState : m_SortedActionStates)
     {
         actionState.Triggered = false;
         actionState.Value = 0.0f;
+    }
+
+    for(const ActionMapping& mapping : m_SortedActionMappings)
+    {
+        const std::optional<float> value = IsTriggered(mapping.Trigger);
+
+        if(!value)
+        {
+            continue;
+        }
+
+        auto it = std::ranges::lower_bound(m_SortedActionStates, mapping.ActionId, {}, &ActionState::ActionId);
+
+        ActionState& actionState = *it;
+
+        actionState.Triggered = true;
+        const float actionValue = mapping.Scale * value.value();
+
+        // The event that generates the highest absolute value takes precedence.
+        if(std::abs(actionValue) > std::abs(actionState.Value))
+        {
+            actionState.Value = actionValue;
+        }
+    }
+
+    m_MouseDelta = glm::vec3(0);
+    m_MouseWheelDelta = glm::vec3(0);
+
+    for(auto& buttonState : m_KeyStates)
+    {
+        buttonState.PressCount = 0;
+        buttonState.ReleaseCount = 0;
+    }
+
+    for(auto& buttonState : m_MouseButtonStates)
+    {
+        buttonState.PressCount = 0;
+        buttonState.ReleaseCount = 0;
     }
 }
 
@@ -321,56 +354,6 @@ InputMapper::OnAxis(
     }
 }
 
-void
-InputMapper::EndFrame()
-{
-    MLG_ASSERT(m_InFrame, "EndFrame() called without a matching BeginFrame()");
-
-    for(const ActionMapping& mapping : m_SortedActionMappings)
-    {
-        const std::optional<float> value = EvaluateTrigger(mapping.Trigger);
-
-        if(!value)
-        {
-            continue;
-        }
-
-        auto it = std::ranges::lower_bound(m_SortedActionStates, mapping.ActionId, {}, &ActionState::ActionId);
-        if(it == m_SortedActionStates.end() || it->ActionId != mapping.ActionId)
-        {
-            continue;
-        }
-
-        ActionState& actionState = *it;
-
-        actionState.Triggered = true;
-        const float actionValue = mapping.Scale * value.value();
-
-        // The event that generates the highest absolute value takes precedence.
-        if(std::abs(actionValue) > std::abs(actionState.Value))
-        {
-            actionState.Value = actionValue;
-        }
-    }
-
-    m_MouseDelta = glm::vec3(0);
-    m_MouseWheelDelta = glm::vec3(0);
-
-    for(auto& buttonState : m_KeyStates)
-    {
-        buttonState.PressCount = 0;
-        buttonState.ReleaseCount = 0;
-    }
-
-    for(auto& buttonState : m_MouseButtonStates)
-    {
-        buttonState.PressCount = 0;
-        buttonState.ReleaseCount = 0;
-    }
-
-    m_InFrame = false;
-}
-
 bool
 InputMapper::IsActionTriggered(const ActionIdentifier& actionId) const
 {
@@ -381,34 +364,51 @@ InputMapper::IsActionTriggered(const ActionIdentifier& actionId) const
 bool
 InputMapper::IsActionTriggered(const ActionIdentifier& actionId, float& value) const
 {
-    MLG_ASSERT(!m_InFrame, "IsActionTriggered() called during BeginFrame()/EndFrame()");
+    const ActionState* actionState =
+        std::ranges::lower_bound(m_SortedActionStates, actionId, {}, &ActionState::ActionId);
 
-    for(const ActionState& actionState : m_SortedActionStates)
+    if(actionState == m_SortedActionStates.end() || actionState->ActionId != actionId || !actionState->Triggered)
     {
-        if(actionState.ActionId == actionId && actionState.Triggered)
-        {
-            value = actionState.Value;
-            return true;
-        }
+        value = 0;
+        return false;
     }
 
-    value = 0;
-    return false;
+    value = actionState->Value;
+    return true;
 }
 
 // private:
 
-size_t
-InputMapper::GetActionStateIndex(const ActionIdentifier& actionId) const
+std::span<const ActionMapping>
+InputMapper::GetMappings(const InputTrigger& trigger) const
 {
-    const auto it = std::ranges::lower_bound(m_SortedActionStates, actionId, {}, &ActionState::ActionId);
-    MLG_ABORTIF(it == m_SortedActionStates.end() || it->ActionId != actionId, "ActionState not found");
+    const auto [first, last] =
+        std::ranges::equal_range(m_SortedActionMappings, trigger, Less{}, &ActionMapping::Trigger);
 
-    return static_cast<size_t>(std::distance(m_SortedActionStates.begin(), it));
+    return std::span(first, last);
+}
+
+void
+InputMapper::TriggerAction(const ActionIdentifier& actionId, const float value)
+{
+    ActionState* actionState = std::ranges::lower_bound(m_SortedActionStates,
+        actionId,
+        {},
+        &ActionState::ActionId);
+
+    if(actionState)
+    {
+        actionState->Triggered = true;
+        // The event that generates the highest absolute value takes precedence.
+        if(std::abs(actionState->Value) < std::abs(value))
+        {
+            actionState->Value = value;
+        }
+    }
 }
 
 std::optional<float>
-InputMapper::EvaluateTrigger(const InputTrigger& trigger) const
+InputMapper::IsTriggered(const InputTrigger& trigger) const
 {
     switch(trigger.GetType())
     {
