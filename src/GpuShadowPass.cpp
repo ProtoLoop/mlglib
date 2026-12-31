@@ -13,11 +13,16 @@ namespace
 
 #include "shaders/ShadowShader.wgsl"
 
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-PerfCounter pcTriangleCount({ .Name = "GpuShadowPass.Triangles" });
-
 constexpr const char* ShaderVertexEntry = "vs_main";
 constexpr float kClearDepth = 1.0f;
+
+MLG_PERF_GROUP("GpuShadowPass", PerfGroup_GpuShadowPass);
+MLG_PERF_TIMER("Execute", PerfTimer_Execute, PerfGroup_GpuShadowPass);
+MLG_PERF_COUNTER("Triangles", PerfCounter_Triangles, PerfGroup_GpuShadowPass);
+
+MLG_PERF_GROUP("Prepare", PerfGroup_Prepare, PerfGroup_GpuShadowPass);
+MLG_PERF_TIMER("SetPerFrameBindGroup", PerfTimer_SetPerFrameBindGroup, PerfGroup_Prepare);
+MLG_PERF_TIMER("SetBuffers", PerfTimer_SetBuffers, PerfGroup_Prepare);
 
 Result<wgpu::PipelineLayout>
 CreatePipelineLayout(const wgpu::Device& gpuDevice)
@@ -214,7 +219,7 @@ GpuShadowPass::Execute(std::span<MeshInstance> meshes)
 Result<>
 GpuShadowPass::Execute(std::span<MeshInstance> meshes, const wgpu::CommandEncoder& cmdEncoder)
 {
-    MLG_SCOPED_TIMER("GpuShadowPass.Execute")
+    MLG_PERF_SCOPE(PerfTimer_Execute);
 
     auto renderPassResult = CreateRenderPassEncoder(cmdEncoder);
     MLG_CHECK(renderPassResult, "Failed to create render pass encoder");
@@ -253,7 +258,7 @@ GpuShadowPass::Execute(std::span<MeshInstance> meshes, const wgpu::CommandEncode
         const Mesh& mesh = meshInstance.GetMesh();
 
         const uint32_t indexCount = mesh.GetIndexCount();
-        pcTriangleCount.Increment(indexCount / 3);
+        PerfCounter_Triangles.IncrementBy(indexCount / 3);
 
         renderPass.DrawIndexed(indexCount,
             1,
@@ -322,12 +327,12 @@ GpuShadowPass::CreateRenderPassEncoder(const wgpu::CommandEncoder& cmdEncoder)
     MLG_CHECK(renderPass, "Failed to begin render pass");
 
     {
-        MLG_SCOPED_TIMER("GpuShadowPass.Prepare.SetPerFrameBindGroup");
+        MLG_PERF_SCOPE(PerfTimer_SetPerFrameBindGroup);
         renderPass.SetBindGroup(0, m_BindGroup0, 0, nullptr);
     }
 
     {
-        MLG_SCOPED_TIMER("GpuShadowPass.Prepare.SetBuffers");
+        MLG_PERF_SCOPE(PerfTimer_SetBuffers);
 
         constexpr size_t kU16BitWidth = 16;
         constexpr size_t kU32BitWidth = 32;

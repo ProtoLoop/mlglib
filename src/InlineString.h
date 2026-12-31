@@ -113,7 +113,30 @@ public:
 
     constexpr const char* data() const { return &m_Chars[0]; }
 
+    constexpr void clear()
+    {
+        m_Length = 0;
+        m_Chars[0] = '\0';
+        m_Hash = Hash(*this);
+    }
+
     constexpr size_t GetHashCode() const { return m_Hash; }
+
+    constexpr InlineString& Append(const std::string_view s)
+    {
+        const size_t appendLength =
+            (m_Length + s.size() <= kMaxLength) ? s.size() : (kMaxLength - m_Length);
+        for(size_t i = 0; i < appendLength; ++i)
+        {
+            m_Chars[m_Length + i] = s[i];
+        }
+        m_Length += appendLength;
+        m_Chars[m_Length] = '\0';
+
+        m_Hash = Hash(*this);
+
+        return *this;
+    }
 
     /// Formats a message into an InlineString.
     /// If the formatted message exceeds the buffer size, it will be truncated and an

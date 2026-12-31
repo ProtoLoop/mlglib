@@ -14,12 +14,19 @@ namespace
 
 #include "shaders/ColorShader.wgsl"
 
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-PerfCounter pcTriangleCount({ .Name = "GpuColorPass.Triangles" });
-
 constexpr const char* ShaderVertexEntry = "vs_main";
 constexpr const char* ShaderFragmentEntry = "fs_main";
 constexpr float kClearDepth = 1.0f;
+
+MLG_PERF_GROUP("GpuColorPass", PerfGroup_GpuColorPass);
+MLG_PERF_TIMER("Execute", PerfTimer_Execute, PerfGroup_GpuColorPass);
+MLG_PERF_COUNTER("Triangles", PerfCounter_Triangles, PerfGroup_GpuColorPass);
+MLG_PERF_COUNTER("MaterialChanges", PerfCounter_MaterialChanges, PerfGroup_GpuColorPass);
+MLG_PERF_COUNTER("PipelineChanges", PerfCounter_PipelineChanges, PerfGroup_GpuColorPass);
+
+MLG_PERF_GROUP("Prepare", PerfGroup_Prepare, PerfGroup_GpuColorPass);
+MLG_PERF_TIMER("SetPerFrameBindGroup", PerfTimer_SetPerFrameBindGroup, PerfGroup_Prepare);
+MLG_PERF_TIMER("SetBuffers", PerfTimer_SetBuffers, PerfGroup_Prepare);
 
 struct PipelinePair
 {
@@ -396,7 +403,7 @@ GpuColorPass::Execute(std::span<MeshInstance> meshes,
     const std::span<const GpuMaterialProperties> materialProperties,
     const wgpu::CommandEncoder& cmdEncoder)
 {
-    MLG_SCOPED_TIMER("GpuColorPass.Execute")
+    MLG_PERF_SCOPE(PerfTimer_Execute);
 
     MLG_CHECK(m_RenderAttachments,
         "Render attachments are not valid - forget to call SetRenderAttachments()?");
@@ -443,10 +450,6 @@ GpuColorPass::Execute(std::span<MeshInstance> meshes,
     const std::span<MeshInstance> maskedMeshes = meshes.subspan(opaqueCount, maskedCount);
     const std::span<MeshInstance> alphaMeshes = meshes.subspan(opaqueCount + maskedCount);
 
-    // Track how many times we have to change materials, pipelines.
-    static PerfCounter pcMaterialChanges({ .Name = "GpuColorPass.Execute.MaterialChanges" });
-    static PerfCounter pcPipelineChanges({ .Name = "GpuColorPass.Execute.PipelineChanges" });
-
     uint32_t currentMaterialIndex = UINT32_MAX;
 
     // Render opaque meshes.
@@ -461,13 +464,13 @@ GpuColorPass::Execute(std::span<MeshInstance> meshes,
         {
             MLG_ASSERT(matIndex < materialProperties.size(), "Material index out of bounds");
 
-            pcMaterialChanges.Increment(1);
+            PerfCounter_MaterialChanges.Increment();
             currentMaterialIndex = matIndex;
             renderPass.SetBindGroup(2, materialProperties[matIndex].GetBindGroup(), 0, nullptr);
         }
 
         const uint32_t indexCount = mesh.GetIndexCount();
-        pcTriangleCount.Increment(indexCount / 3);
+        PerfCounter_Triangles.IncrementBy(indexCount / 3);
 
         renderPass.DrawIndexed(indexCount,
             1,
@@ -485,13 +488,13 @@ GpuColorPass::Execute(std::span<MeshInstance> meshes,
         {
             MLG_ASSERT(matIndex < materialProperties.size(), "Material index out of bounds");
 
-            pcMaterialChanges.Increment(1);
+            PerfCounter_MaterialChanges.Increment();
             currentMaterialIndex = matIndex;
             renderPass.SetBindGroup(2, materialProperties[matIndex].GetBindGroup(), 0, nullptr);
         }
 
         const uint32_t indexCount = mesh.GetIndexCount();
-        pcTriangleCount.Increment(indexCount / 3);
+        PerfCounter_Triangles.IncrementBy(indexCount / 3);
 
         renderPass.DrawIndexed(indexCount,
             1,
@@ -507,7 +510,7 @@ GpuColorPass::Execute(std::span<MeshInstance> meshes,
         std::ranges::sort(alphaMeshes, std::ranges::greater{}, &MeshInstance::GetSortDepth);
 
         renderPass.SetPipeline(m_TranslucentPipeline);
-        pcPipelineChanges.Increment(1);
+        PerfCounter_PipelineChanges.Increment();
 
         currentMaterialIndex = UINT32_MAX;
         for(const MeshInstance& meshInstance : alphaMeshes)
@@ -518,7 +521,7 @@ GpuColorPass::Execute(std::span<MeshInstance> meshes,
             {
                 MLG_ASSERT(matIndex < materialProperties.size(), "Material index out of bounds");
 
-                pcMaterialChanges.Increment(1);
+                PerfCounter_MaterialChanges.Increment();
                 currentMaterialIndex = matIndex;
                 renderPass.SetBindGroup(2, materialProperties[matIndex].GetBindGroup(), 0, nullptr);
             }
@@ -631,13 +634,14 @@ GpuColorPass::CreateRenderPassEncoder(const wgpu::CommandEncoder& cmdEncoder)
     MLG_CHECK(renderPass, "Failed to begin render pass");
 
     {
-        MLG_SCOPED_TIMER("GpuColorPass.Prepare.SetPerFrameBindGroup");
+        MLG_PERF_SCOPE(PerfTimer_SetPerFrameBindGroup);
+        
         renderPass.SetBindGroup(0, m_BindGroup0, 0, nullptr);
         renderPass.SetBindGroup(1, m_BindGroup1, 0, nullptr);
     }
 
     {
-        MLG_SCOPED_TIMER("GpuColorPass.Prepare.SetBuffers");
+        MLG_PERF_SCOPE(PerfTimer_SetBuffers);
 
         constexpr size_t kU16BitWidth = 16;
         constexpr size_t kU32BitWidth = 32;

@@ -16,6 +16,9 @@ constexpr const char* FragmentEntry_non_srgb = "fs_main_non_srgb";
 /// Entry point for the fragment shader when outputting to an sRGB framebuffer.
 constexpr const char* FragmentEntry_srgb = "fs_main_srgb";
 
+MLG_PERF_GROUP("GpuCompositorPass", PerfGroup);
+MLG_PERF_TIMER("Execute", PerfTimer_Execute, PerfGroup);
+
 Result<wgpu::Sampler>
 CreateSampler(const wgpu::Device& gpuDevice)
 {
@@ -225,7 +228,7 @@ Result<>
 GpuCompositorPass::Execute(
     const GpuRenderTarget& dst, const Rect& dstRect, const wgpu::CommandEncoder& cmdEncoder)
 {
-    MLG_SCOPED_TIMER("GpuCompositorPass.Execute")
+    MLG_PERF_SCOPE(PerfTimer_Execute);
 
     auto renderPassResult = CreateRenderPassEncoder(dst, dstRect, cmdEncoder);
     MLG_CHECK(renderPassResult, "Failed to create render pass encoder");

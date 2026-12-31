@@ -32,16 +32,17 @@ constexpr float kGravitationalConstant = 0.1f; // 6.674e-11f;//(m^3 kg^-1 s^-2)
 
 constexpr bool kApplyGravityMultithreaded = true;
 
+MLG_PERF_GROUP("Physics", PerfGroup_Physics);
+MLG_PERF_TIMER("ApplyGravity", PerfTimer_ApplyGravity, PerfGroup_Physics);
+
+MLG_PERF_GROUP("Energy", PerfGroup_Energy);
+MLG_PERF_COUNTER("PE", PerfCounter_PE, PerfGroup_Energy);
+MLG_PERF_COUNTER("KE", PerfCounter_KE, PerfGroup_Energy);
+MLG_PERF_COUNTER("Total", PerfCounter_TotalEnergy, PerfGroup_Energy);
+
 constexpr ActionIdentifier Explode("Explode");
 constexpr ActionIdentifier StopAll("StopAll");
 constexpr ActionIdentifier Pause("Pause");
-
-struct PerfCounterGlobals
-{
-    static inline PerfCounter TotalPE{ { .Name = "Energy.PE" } }; // Potential Energy
-    static inline PerfCounter TotalKE{ { .Name = "Energy.KE" } }; // Kinetic Energy
-    static inline PerfCounter TotalEnergy{ { .Name = "Energy.Total" } };
-};
 
 SceneDef
 CreateSceneDef()
@@ -320,7 +321,7 @@ ApplyGravityBatch(ApplyGravityBatchParams* batchParams)
 void
 ApplyGravity(Scene& scene, ThreadPool& threadPool)
 {
-    MLG_SCOPED_TIMER("Physics.ApplyGravity");
+    MLG_PERF_SCOPE(PerfTimer_ApplyGravity);
 
     const std::span physNodes = scene.GetAllPhysicsNodes();
 
@@ -476,7 +477,7 @@ ApplyGravity(Scene& scene, ThreadPool& threadPool)
         totalPotentialEnergy += batch.PotentialEnergyy;
     }
 
-    PerfCounterGlobals::TotalPE.Set(totalPotentialEnergy);
+    PerfCounter_PE.Set(totalPotentialEnergy);
 }
 
 void
@@ -575,10 +576,7 @@ public:
 
     void Tick(System& system) override;
 
-    bool IsRunning() const override
-    {
-        return m_Stage != Stage::Stopped;
-    }
+    bool IsRunning() const override { return m_Stage != Stage::Stopped; }
 
 private:
     enum class Stage
@@ -597,8 +595,8 @@ private:
 
     std::optional<CameraActor> m_CameraActor;
 
-    bool m_PauseSim{false};
-    bool m_IsCameraActive{false};
+    bool m_PauseSim{ false };
+    bool m_IsCameraActive{ false };
 
     std::vector<glm::vec3> m_SavedLinearVel;
     std::vector<glm::vec3> m_SavedAngularVel;
@@ -662,7 +660,6 @@ OrbitApp::Tick(System& system)
         case Stage::Stopped:
             return;
     }
-    MLG_SCOPED_TIMER(" Frame");
 
     const float elapsedSeconds = m_FrameTimer.GetElapsedSeconds();
 
@@ -757,10 +754,10 @@ OrbitApp::Tick(System& system)
         ApplyGravity(scene, system.GetThreadPool());
 
         const float kineticEnergy = ComputeKineticEnergy(scene);
-        const double totalEnergy = kineticEnergy + PerfCounterGlobals::TotalPE.GetValue();
+        const double totalEnergy = kineticEnergy + PerfCounter_PE.GetCurrent();
 
-        PerfCounterGlobals::TotalKE.Set(kineticEnergy);
-        PerfCounterGlobals::TotalEnergy.Set(totalEnergy);
+        PerfCounter_KE.Set(kineticEnergy);
+        PerfCounter_TotalEnergy.Set(totalEnergy);
     }
 
     auto target = gpuHelper.GetSwapChainTexture();

@@ -14,6 +14,9 @@ constexpr const char* ComputeEntry = "cs_main";
 constexpr const char* kWorkgroupSizeOverride = "WorkgroupSizeOverride";
 constexpr size_t kWorkgroupSize = 64;
 
+MLG_PERF_GROUP("GpuTransformPass", PerfGroup);
+MLG_PERF_TIMER("Execute", PerfTimer_Execute, PerfGroup);
+
 Result<wgpu::PipelineLayout>
 CreatePipelineLayout(const wgpu::Device& gpuDevice)
 {
@@ -152,7 +155,7 @@ GpuTransformPass::Execute()
 Result<>
 GpuTransformPass::Execute(const wgpu::CommandEncoder& cmdEncoder)
 {
-    MLG_SCOPED_TIMER("GpuTransformPass.Execute")
+    MLG_PERF_SCOPE(PerfTimer_Execute);
 
     auto computePassResult = CreateComputePassEncoder(cmdEncoder);
     MLG_CHECK(computePassResult, "Failed to create compute pass encoder");

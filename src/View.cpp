@@ -17,6 +17,14 @@
 namespace
 {
 
+MLG_PERF_GROUP("View", PerfGroup_View);
+MLG_PERF_TIMER("Render", PerfTimer_Render, PerfGroup_View);
+MLG_PERF_TIMER("RenderShadowPass", PerfTimer_RenderShadowPass, PerfGroup_View);
+
+MLG_PERF_GROUP("Meshes", PerfGroup_Meshes, PerfGroup_View);
+MLG_PERF_COUNTER("Total", PerfCounter_TotalMeshes, PerfGroup_Meshes);
+MLG_PERF_COUNTER("Visible", PerfCounter_VisibleMeshes, PerfGroup_Meshes);
+
 size_t
 CountMeshInstances(const std::span<const ModelNode> modelNodes)
 {
@@ -262,7 +270,7 @@ View::Create(System& system,
 Result<>
 View::Render(const Dimension2d& dstExtents)
 {
-    MLG_SCOPED_TIMER("View.Render");
+    MLG_PERF_SCOPE(PerfTimer_Render);
 
     MLG_CHECK(dstExtents.GetWidth() > 0 && dstExtents.GetHeight() > 0,
         "Invalid destination extents: {},{}",
@@ -355,9 +363,6 @@ View::Composite(const GpuRenderTarget& target, const Rect& dstRect)
 void
 View::CullMeshes(const TrTransformf& wsCameraXForm, const Frustum& frustum)
 {
-    static PerfCounter pcTotalMeshes({ .Name = "View.Meshes.Total" });
-    static PerfCounter pcVisibleMeshes({ .Name = "View.Meshes.Visible" });
-
     m_CulledMeshes.clear();
 
     const glm::vec3 cameraPos = wsCameraXForm.T;
@@ -420,8 +425,8 @@ View::CullMeshes(const TrTransformf& wsCameraXForm, const Frustum& frustum)
         }
     }
 
-    pcTotalMeshes.Increment(m_TotalMeshInstanceCount);
-    pcVisibleMeshes.Increment(m_CulledMeshes.size());
+    PerfCounter_TotalMeshes.IncrementBy(m_TotalMeshInstanceCount);
+    PerfCounter_VisibleMeshes.IncrementBy(m_CulledMeshes.size());
 }
 
 Result<>
@@ -480,7 +485,7 @@ View::RenderShadowPass(const TrTransformf& cameraWsXForm,
     const Frustum& cameraFrustum,
     const wgpu::CommandEncoder& cmdEncoder)
 {
-    MLG_SCOPED_TIMER("View.RenderShadowPass");
+    MLG_PERF_SCOPE(PerfTimer_RenderShadowPass);
 
     // Only consider the first directional light for now.
     const DirectionalLightNode& lightNode = m_Scene->GetAllDirectionalLights().front();

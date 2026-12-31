@@ -3,218 +3,222 @@
 #include "PerfMetrics.h"
 
 #include "Log.h"
-#include "SanitizerHelpers.h"
 
-#include <mutex>
+#include <SDL3/SDL_thread.h>
+#include <SDL3/SDL_timer.h>
 
 namespace
 {
 
-struct PerfMetricsState
+double
+ToSeconds(const uint64_t ticks)
 {
-    std::mutex Mutex;
-};
-
-PerfMetricsState&
-GetPerfMetricsState()
-{
-    static PerfMetricsState* state = new PerfMetricsState; // NOLINT(cppcoreguidelines-owning-memory)
-
-    // We intentionally leak this, so hide it from leak sanitizers
-    MLG_LSAN_IGNORE_OBJECT(state);
-
-    return *state;
+    return static_cast<double>(ticks) / static_cast<double>(SDL_GetPerformanceFrequency());
 }
+
 } // namespace
 
-////////// PerfStats
-
-std::string_view
-PerfStats::GetName() const
+namespace perf
 {
-    return m_Counter->GetName();
+
+PerfGroup::PerfGroup(const std::string_view name)
+    : m_Name(name),
+      m_Parent(GetOrCreateRoot())
+{
+    m_Parent->m_Children.push_back(this);
 }
 
-PerfCounterCategoryId
-PerfStats::GetCategoryId() const
+PerfGroup::PerfGroup(const std::string_view name, PerfGroup& parent)
+    : m_Name(name),
+      m_Parent(&parent)
 {
-    return m_Counter->GetCategoryId();
+    m_Parent->m_Children.push_back(this);
 }
 
-
-////////// PerfAggregator
-
-PerfAggregator::PerfAggregator(const PerfCounter& counter)
-    : m_Counter(&counter),
-      m_Stats(counter)
+PerfGroup::PerfGroup(const std::string_view name, const RootTag&)
+    : m_Name(name),
+      m_Parent(nullptr)
 {
 }
 
-void
-PerfAggregator::Sample()
+PerfGroup::~PerfGroup()
 {
-    const double curValue = m_Counter->GetValue();
+    MLG_ABORTIF(!m_Children.empty(), "PerfGroup has children during destruction");
+    MLG_ABORTIF(!m_Counters.empty(), "PerfGroup has counters during destruction");
+    MLG_ABORTIF(!m_Timers.empty(), "PerfGroup has timers during destruction");
 
-    m_Stats.m_MinValue = std::min(m_Stats.m_MinValue, curValue);
-    m_Stats.m_MaxValue = std::max(m_Stats.m_MaxValue, curValue);
-    m_Stats.m_LastValue = curValue;
-
-    m_Stats.m_EMA = ((m_Stats.m_EMA * (kSampleWindowSize - 1)) + curValue) * invSampleWindowSize;
-}
-
-////////// PerfCounter
-
-PerfCounter::PerfCounter(const PerfCounterParams& params)
-    : m_Name(params.Name),
-      m_Aggregator(*this),
-      m_SamplePolicy(params.Policy),
-      m_CategoryId(params.CategoryId)
-{
-    const std::lock_guard lock(GetPerfMetricsState().Mutex);
-    PerfMetrics::GetCounters().push_back(this);
-}
-
-PerfCounter::~PerfCounter()
-{
-    const std::lock_guard lock(GetPerfMetricsState().Mutex);
-    PerfMetrics::GetCounters().erase(this);
-}
-
-void
-PerfCounter::ApplySamplePolicy()
-{
-    if(m_SamplePolicy == SamplePolicy::ResetOnSample)
+    if(m_Parent)
     {
-        m_Value.store(0, std::memory_order_relaxed);
+        m_Parent->m_Children.erase(this);
     }
 }
 
-////////// PerfTimer
-
 void
-PerfTimer::Start()
+PerfGroup::GetFullName(FullName& fullName) const
 {
-    m_Timer.Start();
-}
+    fullName.clear();
 
-void
-PerfTimer::Stop()
-{
-    constexpr float kMsPerSecond = 1000.0f;
-
-    m_Timer.Stop();
-
-    const double elapsed = m_Timer.GetElapsedSeconds();
-
-    m_Counter->Increment(elapsed * kMsPerSecond);
-}
-
-////////// PerfMetrics
-
-size_t
-PerfMetrics::GetAllCounterCount()
-{
-    const std::lock_guard lock(GetPerfMetricsState().Mutex);
-
-    return GetCounters().size();
-}
-
-size_t
-PerfMetrics::SampleAllCounters(std::span<const PerfStats*>& outStats)
-{
-    const std::lock_guard lock(GetPerfMetricsState().Mutex);
-
-    size_t count = 0;
-
-    for(auto& counter : GetCounters())
+    if(&GetRoot() == this)
     {
-        if(count >= outStats.size())
-        {
-            return outStats.size();
-        }
-
-        counter.m_Aggregator.Sample();
-        counter.ApplySamplePolicy();
-
-        outStats[count++] = &counter.m_Aggregator.GetStats();
+        return;
     }
 
-    return count;
+    if(m_Parent && &GetRoot() != m_Parent)
+    {
+        m_Parent->GetFullName(fullName);
+        fullName.Append(".");
+    }
+
+    fullName.Append(GetName());
+}
+
+perf::PerfGroup*
+PerfGroup::GetOrCreateRoot()
+{
+    static thread_local perf::PerfGroup* root = new perf::PerfGroup("*", perf::PerfGroup::RootTag{});
+    return root;
+}
+
+const PerfGroup&
+PerfGroup::GetRoot()
+{
+    return *GetOrCreateRoot();
+}
+
+Accumulator::Accumulator()
+    : m_ThreadId(SDL_GetCurrentThreadID())
+{
+    Accumulator::m_Accumulators.push_back(this);
+}
+
+Accumulator::~Accumulator()
+{
+    MLG_ABORTIF(m_ThreadId != SDL_GetCurrentThreadID(), "Accumulator destroyed from a different thread");
+
+    Accumulator::m_Accumulators.erase(this);
 }
 
 void
-PerfMetrics::LogCounters()
+Accumulator::Sample()
 {
-    const std::lock_guard lock(GetPerfMetricsState().Mutex);
-
-    for(auto& counter : GetCounters())
+    m_LastVal = m_Value;
+    if(m_SampleCount == 0 || m_LastVal < m_MinVal)
     {
-        const PerfStats& stats = counter.m_Aggregator.GetStats();
-        if(counter.m_CategoryId != PerfTimerCategory::Id)
-        {
-            MLG_INFO("{}: {}", stats.GetName(), stats.GetLastValue());
-        }
-        else
-        {
-            MLG_INFO("{}: {} ms", stats.GetName(), stats.GetLastValue());
-        }
+        m_MinVal = m_LastVal;
+    }
+    m_MaxVal = std::max(m_MaxVal, m_LastVal);
+    m_Ema = ((m_Ema * (kSampleWindowSize - 1)) + m_LastVal) * invSampleWindowSize;
+    ++m_SampleCount;
+    m_Value = 0;
+}
+void
+Accumulator::Reset()
+{
+    m_Value = m_LastVal = m_MinVal = m_MaxVal = m_Ema = 0;
+    m_SampleCount = 0;
+}
+
+Counter::Counter(const std::string_view name, PerfGroup& group)
+    : m_Name(name),
+      m_Group(&group)
+{
+    group.m_Counters.push_back(this);
+}
+
+Counter::~Counter()
+{
+    if(m_Group)
+    {
+        m_Group->m_Counters.erase(this);
     }
 }
 
-// private:
-
-PerfMetrics::CounterList&
-PerfMetrics::GetCounters()
+void
+Counter::GetFullName(FullName& fullName) const
 {
-    static CounterList* counters = new CounterList; // NOLINT(cppcoreguidelines-owning-memory)
+    fullName.clear();
 
-    // We intentionally leak this, so hide it from leak sanitizers
-    MLG_LSAN_IGNORE_OBJECT(counters);
-
-    return *counters;
-}
-
-size_t
-PerfMetrics::GetCounterCount(const PerfCounterCategoryId categoryId)
-{
-    const std::lock_guard lock(GetPerfMetricsState().Mutex);
-
-    size_t count = 0;
-    for(auto& counter : GetCounters())
+    if(m_Group)
     {
-        if(counter.m_CategoryId == categoryId)
-        {
-            ++count;
-        }
+        m_Group->GetFullName(fullName);
     }
 
-    return count;
+    fullName.Append(".").Append(GetName());
 }
 
-size_t
-PerfMetrics::SampleCounters(const PerfCounterCategoryId categoryId, std::span<const PerfStats*>& outStats)
+Timer::Timer(const std::string_view name, PerfGroup& group)
+    : m_Name(name),
+      m_Group(&group)
 {
-    const std::lock_guard lock(GetPerfMetricsState().Mutex);
+    group.m_Timers.push_back(this);
+}
 
-    size_t count = 0;
-
-    for(auto& counter : GetCounters())
+Timer::~Timer()
+{
+    if(m_Group)
     {
-        if(count >= outStats.size())
-        {
-            return outStats.size();
-        }
+        m_Group->m_Timers.erase(this);
+    }
+}
 
-        if(counter.m_CategoryId != categoryId)
-        {
-            continue;
-        }
+void
+Timer::GetFullName(FullName& fullName) const
+{
+    fullName.clear();
 
-        counter.m_Aggregator.Sample();
-        counter.ApplySamplePolicy();
-
-        outStats[count++] = &counter.m_Aggregator.GetStats();
+    if(m_Group)
+    {
+        m_Group->GetFullName(fullName);
     }
 
-    return count;
+    fullName.Append(".").Append(GetName());
 }
+
+ScopedTimer::ScopedTimer(Timer& t)
+    : m_Timer(t),
+      m_Parent(current),
+      m_Start(SDL_GetPerformanceCounter())
+{
+    current = this;
+}
+
+ScopedTimer::~ScopedTimer() noexcept
+{
+    const auto elapsed = SDL_GetPerformanceCounter() - m_Start;
+
+    MLG_ASSERT(current == this);
+    current = m_Parent;
+    if(m_Parent)
+    {
+        m_Parent->m_ChildTime += elapsed;
+    }
+
+    const double elapsedSeconds = ToSeconds(elapsed);
+
+    m_Timer.m_Inclusive.IncrementBy(elapsedSeconds);
+    m_Timer.m_Exclusive.IncrementBy(elapsedSeconds - ToSeconds(m_ChildTime));
+}
+
+void
+LogCounters()
+{
+    perf::ForEachTimer(perf::PerfGroup::GetRoot(),
+        [&](const perf::Timer& timer)
+        {
+            perf::FullName fullName;
+            timer.GetFullName(fullName);
+            constexpr double kMsPerSecond = 1000.0;
+            MLG_INFO("{}: {} ms",
+                fullName.c_str(),
+                timer.GetInclusiveSeconds().GetAverage() * kMsPerSecond);
+        });
+
+    perf::ForEachCounter(perf::PerfGroup::GetRoot(),
+        [&](const perf::Counter& counter)
+        {
+            perf::FullName fullName;
+            counter.GetFullName(fullName);
+        MLG_INFO("{}: {:.3f}", fullName.c_str(), counter.GetLast());
+        });
+}
+} // namespace perf

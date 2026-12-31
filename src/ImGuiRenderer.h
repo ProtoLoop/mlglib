@@ -30,14 +30,22 @@ public:
     template<typename Func>
     Result<> Render(const wgpu::Device& gpuDevice, const GpuRenderTarget& target, Func& renderFunc) const
     {
-        static_assert(std::is_invocable_r_v<Result<>, Func>,
-            "renderFunc must be callable with signature Result<> func()");
-
         MLG_CHECK(m_Context, "ImGuiRenderer is not initialized");
 
         MLG_CHECK(NewFrame(target));
 
-        MLG_CHECK(renderFunc());
+        if constexpr (std::is_invocable_r_v<Result<>, Func>)
+        {
+            MLG_CHECK(renderFunc());
+        }
+        else if constexpr (std::is_invocable_v<Func>)
+        {
+            renderFunc();
+        }
+        else
+        {
+            static_assert(false, "renderFunc must be callable with signature Result<> func() or void func()");
+        }
 
         MLG_CHECK(Composite(gpuDevice, target));
 

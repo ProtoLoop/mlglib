@@ -5,7 +5,7 @@
 #include "ImGuiRenderer.h"
 #include "Level.h"
 #include "Log.h"
-#include "PerfMetrics.h"
+#include "PerfGui.h"
 #include "ResourceBundle.h"
 #include "Scene.h"
 #include "ShapeDefs.h"
@@ -22,32 +22,6 @@
 namespace
 {
 constexpr const char* kGameName = "SimpleLevel";
-
-Result<>
-RenderGui()
-{
-    ImGui::SetNextWindowSize(ImVec2(0, 0)); // Auto-fit both width and height
-    ImGui::Begin("Counters");
-
-    constexpr size_t kMaxPerfStats = 256;
-
-    const PerfStats* perfStats[kMaxPerfStats];
-    std::span<const PerfStats*> perfStatsSpan(perfStats);
-    const size_t counterCount = PerfMetrics::SampleCounters(perfStatsSpan);
-    for(const auto* counterStat : perfStatsSpan.first(counterCount))
-    {
-        const char* units = counterStat->GetCategoryId() == PerfTimerCategory::Id ? "ms" : "";
-        const auto text = InlineString<>::Format("{}: {:.3f} {}",
-            counterStat->GetName(),
-            counterStat->GetEMA(),
-            units);
-        ImGui::TextUnformatted(text.c_str());
-    }
-
-    ImGui::End();
-
-    return Result<>::Ok;
-}
 
 Result<SceneDef>
 CreateScene()
@@ -155,7 +129,7 @@ class SimpleLevelApp : public IGame
 {
 public:
     SimpleLevelApp() = default;
-    ~SimpleLevelApp() override= default;
+    ~SimpleLevelApp() override = default;
     SimpleLevelApp(const SimpleLevelApp&) = delete;
     SimpleLevelApp& operator=(const SimpleLevelApp&) = delete;
     SimpleLevelApp(SimpleLevelApp&&) = delete;
@@ -163,10 +137,7 @@ public:
 
     void Tick(System& system) override;
 
-    bool IsRunning() const override
-    {
-        return m_Stage != Stage::Stopped;
-    }
+    bool IsRunning() const override { return m_Stage != Stage::Stopped; }
 
 private:
     enum class Stage
@@ -297,8 +268,6 @@ SimpleLevelApp::Tick(System& system)
     }
 }
 
-
-
 Result<>
 SimpleLevelApp::Init(System& system)
 {
@@ -325,7 +294,8 @@ SimpleLevelApp::Render(System& system)
 
     MLG_CHECK(m_Level->GetView().Composite(*targetResult), "Failed to composite view");
 
-    MLG_CHECK(system.GetImGuiRenderer().Render(gpuHelper.GetDevice(), *targetResult, RenderGui),
+    MLG_CHECK(
+        system.GetImGuiRenderer().Render(gpuHelper.GetDevice(), *targetResult, perfgui::Render),
         "Failed to render ImGui");
 
     return Result<>::Ok;

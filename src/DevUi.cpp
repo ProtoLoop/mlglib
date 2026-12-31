@@ -3,7 +3,6 @@
 #include "InlineString.h"
 #include "PerfMetrics.h"
 
-#include <algorithm>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <SDL3/SDL.h>
@@ -198,118 +197,109 @@ DevUi::DrawDockedEditorLayout() const // NOLINT(readability-convert-member-funct
 void
 DevUi::DrawPerfPanel() const // NOLINT(readability-convert-member-functions-to-static)
 {
-    constexpr size_t kMaxPerfStats = 256;
-
-    const PerfStats* perfStats[kMaxPerfStats];
-    std::span<const PerfStats*> perfStatsSpan(perfStats);
-
-    // Timers
-    size_t counterCount = PerfMetrics::SampleCounters<PerfTimerCategory>(perfStatsSpan);
-
-    std::span<const PerfStats*> sortedCounters = perfStatsSpan.first(counterCount);
-
-    std::ranges::sort(sortedCounters, {}, &PerfStats::GetName);
-
     ImGui::SetNextWindowSize(ImVec2(0, 0)); // Auto-fit both width and height
     ImGui::Begin(kPerfPanelName);
-    MLG_DEFER
-    {
-        ImGui::End();
-    };
 
-    auto drawSubTree = [](this auto&& self,
-                           const std::string_view prefix,
-                           const std::span<const PerfStats*> pss) -> std::span<const PerfStats*>
+    auto hasCounters = [](this auto&& self, const perf::PerfGroup& group) -> bool
     {
-        bool isOpen = false;
-        if(!prefix.empty())
+        if(!group.GetCounters().empty())
         {
-            // Prefix is non empty - render a tree node.
-            const InlineString<> prefixStr(prefix);
-            isOpen = ImGui::TreeNode(prefixStr.c_str());
+            return true;
         }
 
-        MLG_DEFER
+        for(const auto& child : group.GetChildren())
         {
-            if(isOpen)
+            if(self(child))
             {
-                // Pop only if the tree node is open
-                ImGui::TreePop();
-            }
-        };
-
-        std::span<const PerfStats*> curPss = pss;
-
-        while(!curPss.empty())
-        {
-            const PerfStats& ps = *curPss.front();
-            const std::string_view curName = ps.GetName();
-
-            MLG_ASSERT(!curName.empty(), "Empty perf counter name");
-
-            if(!curName.starts_with(prefix))
-            {
-                // Entering a new prefix - return to caller.
-                return curPss;
-            }
-
-            if(prefix.empty())
-            {
-                // First time through prefix is empty.
-                // Get the prefix and recurse.
-                const size_t pos = curName.find_first_of('.');
-                const std::string_view nextPrefix = curName.substr(0, pos);
-                curPss = self(nextPrefix, curPss);
-            }
-            else if(!isOpen)
-            {
-                // Current node is not open.  No need to process subnodes.
-
-                // Advance to the next node in the list.
-                curPss = curPss.subspan(1);
-            }
-            else if(curName.size() >= prefix.size())
-            {
-                const size_t pos = curName.find_first_of('.', prefix.size() + 1);
-
-                if(pos == std::string_view::npos)
-                {
-                    // Reached the leaf node.
-                    const std::string_view leafName =
-                        curName == prefix ? curName : curName.substr(prefix.size() + 1, pos);
-
-                    const char* units = ps.GetCategoryId() == PerfTimerCategory::Id ? "ms" : "";
-
-                    const auto text =
-                        InlineString<>::Format("{}: {:.3f} {}", leafName, ps.GetEMA(), units);
-                    ImGui::TreeNodeEx(text.c_str(),
-                        ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen);
-
-                    // Advance to the next node in the list.
-                    curPss = curPss.subspan(1);
-                }
-                else
-                {
-                    // Recurse to the next subnode.
-                    const std::string_view nextPrefix = curName.substr(0, pos);
-                    curPss = self(nextPrefix, curPss);
-                }
+                return true;
             }
         }
 
-        return curPss;
+        return false;
     };
 
-    drawSubTree("", sortedCounters);
+    auto hasTimers = [](this auto&& self, const perf::PerfGroup& group) -> bool
+    {
+        if(!group.GetTimers().empty())
+        {
+            return true;
+        }
 
-    // Other counters
-    counterCount = PerfMetrics::SampleCounters<>(perfStatsSpan);
+        for(const auto& child : group.GetChildren())
+        {
+            if(self(child))
+            {
+                return true;
+            }
+        }
 
-    sortedCounters = perfStatsSpan.first(counterCount);
+        return false;
+    };
 
-    std::ranges::sort(sortedCounters, {}, &PerfStats::GetName);
+    auto drawCounters = [&](this auto&& self,
+                            const perf::PerfGroup& group,
+                            const char* groupName) -> void
+    {
+        if(!hasCounters(group))
+        {
+            return;
+        }
 
-    drawSubTree("", sortedCounters);
+        if(!ImGui::TreeNode(groupName))
+        {
+            return;
+        }
+
+        for(const auto& counter : group.GetCounters())
+        {
+            const auto text = InlineString<>::Format("{}: {:.3f}",
+                counter.GetName().c_str(),
+                counter.GetAverage());
+            ImGui::TreeNodeEx(text.c_str(),
+                ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen);
+        }
+
+        for(const auto& child : group.GetChildren())
+        {
+            self(child, child.GetName().c_str());
+        }
+
+        ImGui::TreePop();
+    };
+
+    auto drawTimers = [&](this auto&& self, const perf::PerfGroup& group, const char* groupName) -> void
+    {
+        if(!hasTimers(group))
+        {
+            return;
+        }
+
+        if(!ImGui::TreeNode(groupName))
+        {
+            return;
+        }
+
+        for(const auto& timer : group.GetTimers())
+        {
+            const auto text = InlineString<>::Format("{}: {:.3f} ms",
+                timer.GetName().c_str(),
+                timer.GetInclusiveSeconds().GetAverage() * 1000.0);
+            ImGui::TreeNodeEx(text.c_str(),
+                ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen);
+        }
+
+        for(const auto& child : group.GetChildren())
+        {
+            self(child, child.GetName().c_str());
+        }
+
+        ImGui::TreePop();
+    };
+
+    drawTimers(perf::PerfGroup::GetRoot(), "Timers");
+    drawCounters(perf::PerfGroup::GetRoot(), "Counters");
+
+    ImGui::End();
 }
 
 void

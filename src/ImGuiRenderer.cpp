@@ -7,6 +7,12 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_wgpu.h>
 
+namespace
+{
+MLG_PERF_GROUP("ImGuiRenderer", PerfGroup);
+MLG_PERF_TIMER("Render", PerfTimer_Render, PerfGroup);
+} // namespace
+
 void
 ImGuiRenderer::ImGuiContext_Destroyer::operator()(
     ImGuiContext* context) const
@@ -92,7 +98,7 @@ ImGuiRenderer::Composite(const wgpu::Device& gpuDevice, const GpuRenderTarget& t
 {
     MLG_CHECK(m_Context, "ImGuiRenderer is not initialized");
 
-    MLG_SCOPED_TIMER("ImGuiRenderer.Render");
+    MLG_PERF_SCOPE(PerfTimer_Render);
 
     ImGui::Render();
 

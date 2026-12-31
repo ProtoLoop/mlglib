@@ -1,4 +1,4 @@
-    #include "CameraActor.h"
+#include "CameraActor.h"
 #include "CommonActionIds.h"
 #include "GpuColorPass.h"
 #include "GpuHelper.h"
@@ -6,7 +6,7 @@
 #include "ImGuiRenderer.h"
 #include "InputMapper.h"
 #include "Level.h"
-#include "PerfMetrics.h"
+#include "PerfGui.h"
 #include "Scene.h"
 #include "System.h"
 #include "VecMath.h"
@@ -19,60 +19,6 @@
 namespace
 {
 constexpr const char* kGameName = "Viewer";
-
-Result<>
-RenderGui()
-{
-#if defined(NDEBUG)
-    constexpr const char* buildType = "Release";
-#else
-    constexpr const char* buildType = "Debug";
-#endif
-
-    constexpr const char* backend = "Dawn";
-
-    auto title = std::format("Counters: {}/{}", buildType, backend);
-
-    ImGui::SetNextWindowSize(ImVec2(0, 0)); // Auto-fit both width and height
-    ImGui::Begin(title.c_str());
-
-    constexpr size_t kMaxPerfStats = 256;
-
-    const PerfStats* perfStats[kMaxPerfStats];
-    std::span<const PerfStats*> perfStatsSpan(perfStats);
-
-    // Timers
-    size_t counterCount = PerfMetrics::SampleCounters<PerfTimerCategory>(perfStatsSpan);
-
-    std::span<const PerfStats*> sortedCounters = perfStatsSpan.first(counterCount);
-
-    std::ranges::sort(sortedCounters, {}, &PerfStats::GetName);
-
-    for(const auto* counterStat : sortedCounters)
-    {
-        const auto text =
-            InlineString<>::Format("{}: {:.3f} ms", counterStat->GetName(), counterStat->GetEMA());
-        ImGui::TextUnformatted(text.c_str());
-    }
-
-    // Other counters
-    counterCount = PerfMetrics::SampleCounters<>(perfStatsSpan);
-
-    sortedCounters = perfStatsSpan.first(counterCount);
-
-    std::ranges::sort(sortedCounters, {}, &PerfStats::GetName);
-
-    for(const auto* counterStat : sortedCounters)
-    {
-        const auto text =
-            InlineString<>::Format("{}: {:.3f}", counterStat->GetName(), counterStat->GetEMA());
-        ImGui::TextUnformatted(text.c_str());
-    }
-
-    ImGui::End();
-
-    return Result<>::Ok;
-}
 
 Result<std::unique_ptr<Level::CreateTask>>
 LoadLevel(System& system, const FilePath& path)
@@ -124,10 +70,7 @@ public:
 
     void Tick(System& system) override;
 
-    bool IsRunning() const override
-    {
-        return m_Stage != Stage::Stopped;
-    }
+    bool IsRunning() const override { return m_Stage != Stage::Stopped; }
 
 private:
     enum class Stage
@@ -251,8 +194,6 @@ ViewerApp::Tick(System& system)
             return;
     }
 
-    MLG_SCOPED_TIMER("Frame");
-
     const float elapsedSeconds = m_FrameTimer.GetElapsedSeconds();
 
     m_FrameTimer.Restart();
@@ -303,7 +244,7 @@ ViewerApp::Tick(System& system)
     MLG_ABORTIF(!view.Composite(*target));
 
     const ImGuiRenderer& imGuiRenderer = system.GetImGuiRenderer();
-    MLG_ABORTIF(!imGuiRenderer.Render(gpuHelper.GetDevice(), *target, RenderGui));
+    MLG_ABORTIF(!imGuiRenderer.Render(gpuHelper.GetDevice(), *target, perfgui::Render));
 }
 
 } // namespace

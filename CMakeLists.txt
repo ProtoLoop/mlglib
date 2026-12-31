@@ -478,7 +478,7 @@ function(add_sample_executable target_name)
   file(MAKE_DIRECTORY "${app_root}")
 
   add_project_executable(${target_name}
-    SOURCES samples/${target_name}/${target_name}.cpp samples/CameraActor.cpp
+    SOURCES samples/${target_name}/${target_name}.cpp samples/CameraActor.cpp samples/PerfGui.cpp
     LIBRARIES mlglib::mlglib)
   target_include_directories(${target_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/samples")
   set_target_properties(${target_name} PROPERTIES

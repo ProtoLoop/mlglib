@@ -11,6 +11,11 @@
 namespace
 {
 
+//NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
+perf::PerfGroup ShellStatGroup("Shell");
+perf::Timer FrameTimer("Frame", ShellStatGroup);
+//NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
+
 void
 InitializeSDL()
 {
@@ -125,7 +130,7 @@ Shell::Tick()
 
         case Stage::Running:
         {
-            MLG_SCOPED_TIMER("Frame");
+            MLG_PERF_SCOPE(FrameTimer);
 
             m_System->m_ShouldQuit = m_ShouldQuit;
 
@@ -147,7 +152,7 @@ Shell::Tick()
 
         case Stage::Shutdown:
             MLG_INFO("Shutting down...");
-            PerfMetrics::LogCounters();
+            perf::LogCounters();
             m_Stage = Stage::Stopped;
             break;
 
@@ -304,6 +309,8 @@ SDL_AppEvent(void* appstate, SDL_Event* event)
 SDL_AppResult
 SDL_AppIterate(void* appstate)
 {
+    perf::Sample();
+
     Shell* shell = static_cast<Shell*>(appstate);
     if(shell->IsRunning())
     {
