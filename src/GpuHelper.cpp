@@ -1026,26 +1026,26 @@ DumpAdapterInfo(const wgpu::Adapter& adapter)
     wgpu::AdapterInfo adapterInfo;
     adapter.GetInfo(&adapterInfo);
 
-    MLG_DEBUG("  Vendor: {}", std::string_view(adapterInfo.vendor.data, adapterInfo.vendor.length));
-    MLG_DEBUG("  Architecture: {}",
+    MLG_INFO("  Vendor: {}", std::string_view(adapterInfo.vendor.data, adapterInfo.vendor.length));
+    MLG_INFO("  Architecture: {}",
         std::string_view(adapterInfo.architecture.data, adapterInfo.architecture.length));
-    MLG_DEBUG("  Device: {}", std::string_view(adapterInfo.device.data, adapterInfo.device.length));
-    MLG_DEBUG("  Description: {}",
+    MLG_INFO("  Device: {}", std::string_view(adapterInfo.device.data, adapterInfo.device.length));
+    MLG_INFO("  Description: {}",
         std::string_view(adapterInfo.description.data, adapterInfo.description.length));
-    MLG_DEBUG("  Backend Type: {}", GetBackendTypeString(adapterInfo.backendType));
-    MLG_DEBUG("  Adapter Type: {}", GetAdapterTypeString(adapterInfo.adapterType));
-    MLG_DEBUG("  Vendor ID: {}", adapterInfo.vendorID);
-    MLG_DEBUG("  Device ID: {}", adapterInfo.deviceID);
+    MLG_INFO("  Backend Type: {}", GetBackendTypeString(adapterInfo.backendType));
+    MLG_INFO("  Adapter Type: {}", GetAdapterTypeString(adapterInfo.adapterType));
+    MLG_INFO("  Vendor ID: {}", adapterInfo.vendorID);
+    MLG_INFO("  Device ID: {}", adapterInfo.deviceID);
 }
 
 void
 DumpDawnToggles(const wgpu::Device& device)
 {
     auto toggles = dawn::native::GetTogglesUsed(device.Get());
-    MLG_DEBUG("Device enabled toggles ({}):", toggles.size());
+    MLG_INFO("Device enabled toggles ({}):", toggles.size());
     for(const char* t : toggles)
     {
-        MLG_DEBUG("  {}", t);
+        MLG_INFO("  {}", t);
     }
 }
 
@@ -1056,21 +1056,21 @@ DumpDeviceLimits(const wgpu::Device& device)
 {
     wgpu::Limits limits;
     device.GetLimits(&limits);
-    MLG_DEBUG("Device limits:");
-    MLG_DEBUG("  maxTextureDimension1D: {}", limits.maxTextureDimension1D);
-    MLG_DEBUG("  maxTextureDimension2D: {}", limits.maxTextureDimension2D);
-    MLG_DEBUG("  maxTextureDimension3D: {}", limits.maxTextureDimension3D);
-    MLG_DEBUG("  maxTextureArrayLayers: {}", limits.maxTextureArrayLayers);
-    MLG_DEBUG("  maxBindGroups: {}", limits.maxBindGroups);
-    MLG_DEBUG("  maxDynamicUniformBuffersPerPipelineLayout: {}",
+    MLG_INFO("Device limits:");
+    MLG_INFO("  maxTextureDimension1D: {}", limits.maxTextureDimension1D);
+    MLG_INFO("  maxTextureDimension2D: {}", limits.maxTextureDimension2D);
+    MLG_INFO("  maxTextureDimension3D: {}", limits.maxTextureDimension3D);
+    MLG_INFO("  maxTextureArrayLayers: {}", limits.maxTextureArrayLayers);
+    MLG_INFO("  maxBindGroups: {}", limits.maxBindGroups);
+    MLG_INFO("  maxDynamicUniformBuffersPerPipelineLayout: {}",
         limits.maxDynamicUniformBuffersPerPipelineLayout);
-    MLG_DEBUG("  maxDynamicStorageBuffersPerPipelineLayout: {}",
+    MLG_INFO("  maxDynamicStorageBuffersPerPipelineLayout: {}",
         limits.maxDynamicStorageBuffersPerPipelineLayout);
-    MLG_DEBUG("  maxSampledTexturesPerShaderStage: {}", limits.maxSampledTexturesPerShaderStage);
-    MLG_DEBUG("  maxSamplersPerShaderStage: {}", limits.maxSamplersPerShaderStage);
-    MLG_DEBUG("  maxStorageBuffersPerShaderStage: {}", limits.maxStorageBuffersPerShaderStage);
-    MLG_DEBUG("  maxStorageTexturesPerShaderStage: {}", limits.maxStorageTexturesPerShaderStage);
-    MLG_DEBUG("  maxUniformBuffersPerShaderStage: {}", limits.maxUniformBuffersPerShaderStage);
+    MLG_INFO("  maxSampledTexturesPerShaderStage: {}", limits.maxSampledTexturesPerShaderStage);
+    MLG_INFO("  maxSamplersPerShaderStage: {}", limits.maxSamplersPerShaderStage);
+    MLG_INFO("  maxStorageBuffersPerShaderStage: {}", limits.maxStorageBuffersPerShaderStage);
+    MLG_INFO("  maxStorageTexturesPerShaderStage: {}", limits.maxStorageTexturesPerShaderStage);
+    MLG_INFO("  maxUniformBuffersPerShaderStage: {}", limits.maxUniformBuffersPerShaderStage);
 }
 
 [[nodiscard]]
@@ -1185,11 +1185,11 @@ DumpAdapterFeatures(const wgpu::Adapter& adapter)
 
     const std::span<const wgpu::FeatureName> featureSpan(features.features, features.featureCount);
 
-    MLG_DEBUG("Adapter features:");
+    MLG_INFO("Adapter features:");
 
     for(const wgpu::FeatureName feature : featureSpan)
     {
-        MLG_DEBUG("  {}", GetFeatureNameString(feature));
+        MLG_INFO("  {}", GetFeatureNameString(feature));
     }
 }
 
@@ -1201,11 +1201,11 @@ DumpDeviceFeatures(const wgpu::Device& device)
 
     const std::span<const wgpu::FeatureName> featureSpan(features.features, features.featureCount);
 
-    MLG_DEBUG("Device features:");
+    MLG_INFO("Device features:");
 
     for(const wgpu::FeatureName feature : featureSpan)
     {
-        MLG_DEBUG("  {}", GetFeatureNameString(feature));
+        MLG_INFO("  {}", GetFeatureNameString(feature));
     }
 }
 } // namespace

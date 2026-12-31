@@ -291,6 +291,8 @@ Shell::Quit()
 SDL_AppResult
 SDL_AppInit(void** appstate, int, char**)
 {
+    Log::SetLevel(Log::Level::Debug);
+
     static Shell shell(GetGameName(), CreateGame());
 
     *appstate = &shell;
