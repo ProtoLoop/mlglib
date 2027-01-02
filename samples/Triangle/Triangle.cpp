@@ -49,7 +49,7 @@ CreateScene()
                         .Indices{ std::move(triangleIndices) },
                         .MaterialDef //
                         {
-                            .BaseTexturePath{ "images/Ant.png" },
+                            .BaseTexturePath{ "textures/Ant.*" },
                             .Color{ "#FFA500"_rgba },
                             .Metalness = 0,
                             .Roughness = 0,

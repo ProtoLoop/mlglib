@@ -150,10 +150,12 @@ FileFetcher::~FileFetcher()
 
 #endif
 
+#ifndef NDEBUG
     for(auto& request : m_RequestHeap)
     {
         MLG_ASSERT(request.m_Released, "Request has not been released");
     }
+#endif
 }
 
 Result<FetchRequestPtr>

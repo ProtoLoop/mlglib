@@ -311,15 +311,7 @@ public:
     ResourceBundleBuilder(ResourceBundleBuilder&&) = default;
     ResourceBundleBuilder& operator=(ResourceBundleBuilder&&) = default;
 
-    struct Options
-    {
-        /// Flags from TextureResourceEncoding indicating which encoding variants are available.
-        uint32_t TextureEncodings{ 0 };
-    };
-
     Result<ResourceBundle> Build(const SceneDef& sceneDef);
-
-    Result<ResourceBundle> Build(const SceneDef& sceneDef, const Options& options);
 
 private:
     ResourceBundle::Header* GetHeader()
@@ -391,35 +383,18 @@ MLG_ASSERT_SIZE(StringResource, 8)
 
 /// TextureResource
 
-/// Flags indicating which encoding variants are available, in addition to the original format.
-enum TextureResourceEncoding : uint32_t // NOLINT(cppcoreguidelines-use-enum-class)
-{
-    None = 0x00,             // No encoding variants available
-    BC7 = 0x01,              // Block Compression encoding variant
-    ASTC = 0x02,             // Adaptive Scalable Texture Compression encoding variant
-    RGBA = 0x04,             // Uncompressed RGBA KTX2 variant
-    All = BC7 | ASTC | RGBA, // All encoding variants available
-};
 #define TEXTURE_RESOURCE_FIELDS(X)                                                                 \
-    X(StringResource, TexturePath)                                                                 \
-    X(uint32_t, Encodings, 0)
+    X(StringResource, TexturePath)
 
 struct TextureResource final
 {
     TEXTURE_RESOURCE_FIELDS(MLG_DECLARE_FIELD)
-
-    bool HasBC7Encoding() const { return (Encodings & TextureResourceEncoding::BC7) != 0; }
-
-    bool HasASTCEncoding() const { return (Encodings & TextureResourceEncoding::ASTC) != 0; }
-
-    bool HasRGBAEncoding() const { return (Encodings & TextureResourceEncoding::RGBA) != 0; }
 };
 static_assert(BinaryStruct<TextureResource>);
-MLG_ASSERT_FIELD_COUNT(TEXTURE_RESOURCE_FIELDS, 2);
+MLG_ASSERT_FIELD_COUNT(TEXTURE_RESOURCE_FIELDS, 1);
 MLG_ASSERT_NO_PADDING(TextureResource, TEXTURE_RESOURCE_FIELDS);
 MLG_ASSERT_OFFSET(TextureResource, TexturePath, 0)
-MLG_ASSERT_OFFSET(TextureResource, Encodings, 8)
-MLG_ASSERT_SIZE(TextureResource, 12)
+MLG_ASSERT_SIZE(TextureResource, 8)
 
 /// MaterialResource
 

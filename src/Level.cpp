@@ -117,9 +117,7 @@ Level::CreateTask::OnUpdate()
 
         case Stage::StartFromSceneDef:
             MLG_DEBUG("Creating level from SceneDef...");
-            if(auto bundleResult = ResourceBundleBuilder().Build(std::get<SceneDef>(m_Params),
-                   ResourceBundleBuilder::Options{
-                       .TextureEncodings = TextureResourceEncoding::None });
+            if(auto bundleResult = ResourceBundleBuilder().Build(std::get<SceneDef>(m_Params));
                 !bundleResult)
             {
                 MLG_ERROR("Failed to create resource bundle from SceneDef");

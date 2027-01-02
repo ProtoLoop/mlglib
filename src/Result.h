@@ -149,12 +149,37 @@ private:
         return Result<>::Error;                                                                    \
     }
 
+template<typename T>
+inline Result<T>&&
+MlgCheckResult(Result<T>&& result)
+{
+    MLG_ASSERT(result);
+    return std::move(result);
+}
+
+template<typename T, typename... Args>
+inline Result<T>&&
+MlgCheckResult(Result<T>&& result,
+    [[maybe_unused]] fmt::format_string<Args...> format,
+    [[maybe_unused]] Args&&... args)
+{
+    MLG_ASSERT(result, format, std::forward<Args>(args)...);
+    return std::move(result);
+}
+
 #define MLG_TRY_CAT_1(a, b) a##b
 #define MLG_TRY_CAT(a, b) MLG_TRY_CAT_1(a, b)
 
-#define MLG_TRY_ASSIGN(decl, expr, ...)                                                            \
-    auto MLG_TRY_CAT(name, __LINE__) = (expr);                                                     \
-    if(!MLG_VERIFY(MLG_TRY_CAT(name, __LINE__) __VA_OPT__(, ) __VA_ARGS__))                       \
+/// The expression being assigned might be a template that contains commas.
+/// e.g. MLG_TRY_ASSIGN(result, SomeTemplateFunction<int, float>(arg1, arg2));
+/// Those commas will be incorrectly parsed by the preprocessor as separate macro arguments if
+/// passed as, e.g. (decl, expr, ...). For this reason we use the variadic macro __VA_ARGS__ to
+/// capture the entire expression, including any commas within template arguments, and pass the
+/// whole thing to a proper function so the compiler parses the commas instead of the
+/// preprocessor.
+#define MLG_TRY_ASSIGN(decl, ...)                                                                  \
+    auto MLG_TRY_CAT(name, __LINE__) = MlgCheckResult(__VA_ARGS__);                                \
+    if(!MLG_TRY_CAT(name, __LINE__))                                                               \
     {                                                                                              \
         return Result<>::Error;                                                                    \
     }                                                                                              \

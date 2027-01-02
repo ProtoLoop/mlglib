@@ -37,6 +37,8 @@ public:
 
     Result<RelativeFilePath> ReplaceExtension(const std::string_view newExtension) const;
 
+    std::string_view GetExtension() const;
+
     friend bool operator==(const RelativeFilePath&, const RelativeFilePath&) = default;
 
     friend Result<FilePath> Join(const DirectoryPath& directory, const RelativeFilePath& file);

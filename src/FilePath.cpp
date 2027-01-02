@@ -143,6 +143,12 @@ RelativeFilePath::ReplaceExtension(const std::string_view newExtension) const
     return RelativeFilePath::Create(resultPath);
 }
 
+std::string_view
+RelativeFilePath::GetExtension() const
+{
+    return ::GetExtension(::GetFilename(m_Value));
+}
+
 void
 RelativeFilePath::NormalizePath(std::span<const char> src, std::span<char> dst)
 {

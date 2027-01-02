@@ -51,7 +51,7 @@ Each sample owns its source under `samples/<Name>/` and uses
 `samples/<Name>/runtime/` as its app root. Native debugger launches use that
 working directory. Browser builds copy their HTML, JavaScript, WebAssembly,
 and emitted worker/debug companion files into the same directory. Asset paths
-such as `images/Ant.png` therefore resolve from the same root on both platforms.
+such as `textures/Ant.*` therefore resolve from the same root on both platforms.
 
 Samples share the root CMake build, dependencies, support code, and
 [`browser shell`](../../samples/browser-shell.html). Native executables remain
@@ -61,7 +61,7 @@ into the browser virtual filesystem.
 
 Runtime directories are ignored by Git. Asset tracking and distribution will
 be established separately. Viewer expects its cooked bundle and textures under
-`runtime/main_sponza_bin/`. A fresh checkout needs the appropriate sample assets
+`runtime/main_sponza/`. A fresh checkout needs the appropriate sample assets
 before those samples can run correctly.
 
 Both native and browser sample outputs use a per-sample directory under the
@@ -80,3 +80,24 @@ across build configurations.
 
 Related: [Make it clear who is responsible](principles.md#make-it-clear-who-is-responsible),
 [Asset Flow](asset-flow.md), [sample build rules](../../CMakeLists.txt).
+
+## Scene textures require cooking
+
+Recorded: 2027-01-02. Status: Accepted.
+
+Scenes can be constructed in C++, imported from glTF, or loaded from resource
+bundles. They share one texture preparation contract: textures must be cooked
+before use.
+
+Source textures use their original filenames, such as `textures/brick.png`.
+Runtime textures use logical names, such as `textures/brick.*`. At runtime, the
+loader selects a cooked variant supported by the hardware.
+
+This keeps scene texture loading consistent across scene sources and hardware,
+at the cost of a cooking step before assets can be used. Applications must
+supply the cooked variants needed by their target hardware.
+
+The [sample response files](asset-flow.md#cooking-assets) define current asset paths.
+
+Related: [Make it clear who is responsible](principles.md#make-it-clear-who-is-responsible),
+[Asset Flow](asset-flow.md).

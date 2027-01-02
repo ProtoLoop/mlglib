@@ -1,30 +1,16 @@
 
-#include "Encoders.h"
-#include "Defer.h"
-#include "GltfLoader.h"
-#include "Ktx2Writer.h"
+#include "Cook.h"
 #include "Log.h"
-#include "MipMapChain.h"
-#include "ResourceBundle.h"
-#include "Result.h"
-#include "Scene.h"
-#include "SceneTypes.h"
-#include "TextureFormat.h"
-#include "TextureLoader.h"
-#include "ThreadPool.h"
-#include "Timer.h"
+#include "SceneCooker.h"
+#include "TextureCooker.h"
 
 #include <cstddef>
-#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <latch>
-#include <limits>
 #include <span>
-#include <stb_image.h>
 #include <string_view>
 #include <sys/types.h>
 #include <system_error>
@@ -32,82 +18,79 @@
 
 namespace
 {
-/// Command line arguments for the cook tool.
-struct CmdLineArgs
-{
-    const char* InputFile{ nullptr };
-    const char* OutputDir{ nullptr };
-
-    bool IsValid() const { return InputFile != nullptr && OutputDir != nullptr; }
-};
-
-/// Input and output directories for the cook tool.
-struct CookDirs
-{
-    std::filesystem::path InputDir;
-    std::filesystem::path OutputDir;
-
-    /// Creates a CookDirs instance from command line arguments.
-    static Result<CookDirs> FromArgs(const CmdLineArgs& args);
-};
-
-/// Parameters for a worker that cooks a texture.
-struct CookTextureWorkerParams
-{
-    CookDirs CookDirs;
-    RelativeFilePath TexturePath;
-    std::latch* Latch{ nullptr };
-    Result<> Result;
-};
 
 void
 Usage()
 {
-    std::cout << "Usage: cook -i <input file> -o <output directory>" << '\n';
+    std::cout << "Usage: cook <texture|scene> -i <input file> -o <output directory>" << '\n';
+}
+
+Result<std::vector<std::string>>
+ExpandResponseFile(const char* responseFile)
+{
+    std::vector<std::string> args;
+    std::ifstream file(responseFile);
+    MLG_CHECK(file.is_open(), "Failed to open response file: {}", responseFile);
+
+    std::string line;
+    while(std::getline(file, line))
+    {
+        args.push_back(line);
+    }
+
+    return std::move(args);
 }
 
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 CmdLineArgs
-ParseArgs(int argc, char** argv)
+ParseArgs(const std::span<const std::string_view> argsSpan)
 {
-    CmdLineArgs args;
-    for(int i = 1; i < argc; ++i)
+    std::string inputFile;
+    std::string outputDir;
+    CmdLineArgs::CookType cookType{ CmdLineArgs::CookType::Invalid };
+
+    if(argsSpan.size() > 1)
     {
-        if(strcmp(argv[i], "-i") == 0 && i + 1 < argc)
+        if(argsSpan[1] == "texture")
         {
-            args.InputFile = argv[++i];
+            cookType = CmdLineArgs::CookType::Texture;
         }
-        else if(strcmp(argv[i], "-o") == 0 && i + 1 < argc)
+        else if(argsSpan[1] == "scene")
         {
-            args.OutputDir = argv[++i];
+            cookType = CmdLineArgs::CookType::Scene;
+        }
+
+        for(size_t i = 2; i < argsSpan.size(); ++i)
+        {
+            if(argsSpan[i] == "-i" && i + 1 < argsSpan.size())
+            {
+                inputFile = std::string(argsSpan[++i]);
+            }
+            else if(argsSpan[i] == "-o" && i + 1 < argsSpan.size())
+            {
+                outputDir = std::string(argsSpan[++i]);
+            }
         }
     }
-    return args;
+
+    return CmdLineArgs //
+        {
+            .Type = cookType,
+            .InputFile = std::move(inputFile),
+            .OutputDir = std::move(outputDir),
+        };
 }
 // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
-/// Creates a CookDirs instance from command line arguments.
-Result<CookDirs>
-CookDirs::FromArgs(const CmdLineArgs& args)
+Result<>
+CreateOutputDir(const std::filesystem::path& outDir)
 {
-    std::filesystem::path inDir = args.InputFile;
-    inDir = inDir.parent_path();
-
-    if(inDir.empty())
-    {
-        std::error_code ec;
-        inDir = std::filesystem::current_path(ec);
-        MLG_CHECK(!ec, "Failed to get current working directory: {}", ec.message());
-    }
-
-    const std::filesystem::path outDir = args.OutputDir;
-
     MLG_CHECK(!outDir.empty(), "Output directory is not specified");
 
     std::error_code ec;
-    std::filesystem::create_directory(outDir, ec);
+    std::filesystem::create_directories(outDir, ec);
 
-    MLG_CHECK(!ec, "Failed to create output directory: {}", ec.message());
+    MLG_CHECK(!ec, "Failed to create output directory: {} - {}", outDir.string(), ec.message());
 
     ec.clear();
 
@@ -125,303 +108,27 @@ CookDirs::FromArgs(const CmdLineArgs& args)
         "Output path is not a directory: {}",
         outDir.string());
 
-    return CookDirs //
+    return Result<>::Ok;
+}
+
+Result<>
+CookTexture(const CmdLineArgs& args)
+{
+    const TextureCookParams params //
         {
-            .InputDir = inDir,
-            .OutputDir = outDir,
-        };
-}
-
-using ByteSpan = std::span<const std::byte>;
-
-/// Writes the byte spans in order to a file at the specified path.
-Result<>
-WriteFile(const std::filesystem::path& path, std::span<ByteSpan> byteSpans)
-{
-    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-    MLG_CHECK(stream.is_open(), "Failed to open output file: {}", path.string());
-
-    for(const ByteSpan byteSpan : byteSpans)
-    {
-        MLG_CHECK(
-            byteSpan.size() <= static_cast<size_t>(std::numeric_limits<std::streamsize>::max()));
-
-        const void* p = byteSpan.data();
-
-        stream.write(static_cast<const char*>(p), static_cast<std::streamsize>(byteSpan.size()));
-
-        MLG_CHECK(stream.good(), "Failed to write output file: {}", path.string());
-    }
-
-    stream.close();
-    MLG_CHECK(!stream.fail(), "Failed to close output file: {}", path.string());
-
-    return Result<>::Ok;
-}
-
-/// Loads a raw texture from the input directory specified in CookDirs.
-Result<MipImage>
-LoadRawTexture(const CookDirs& cookDirs, const std::string_view path)
-{
-    MLG_INFO("Loading image: {}...", path);
-
-    const std::filesystem::path fullPath = (cookDirs.InputDir / path);
-    std::ifstream stream(fullPath, std::ios::binary);
-    MLG_CHECK(stream.is_open(), "Failed to open image file for reading: {}", fullPath.string());
-
-    std::error_code ec;
-    const uintmax_t fileSize = std::filesystem::file_size(fullPath, ec);
-    MLG_CHECK(!ec, "Failed to get image file size: {}", ec.message());
-
-    MLG_CHECK(fileSize > 0, "Image file is empty: {}", fullPath.string());
-
-    // Make sure the file size fits within an int for stb_image.
-    MLG_CHECK(fileSize <= static_cast<uintmax_t>(std::numeric_limits<int>::max()),
-        "Image file too large: {}",
-        fullPath.string());
-
-    std::vector<char> fileData;
-
-    MLG_CHECK(fileSize <= fileData.max_size(), "Image file too large: {}", fullPath.string());
-
-    fileData.resize(static_cast<size_t>(fileSize));
-
-    stream.read(fileData.data(), static_cast<std::streamsize>(fileData.size()));
-    MLG_CHECK(stream.good(), "Failed to read image file: {}", fullPath.string());
-
-    stream.close();
-
-    constexpr int kDesiredChannels = TextureFormat::kDefaultChannelCount;
-
-    int imgWidth = 0, imgHeight = 0, imgChannelsInFile = 0;
-    const int len = static_cast<int>(fileData.size());
-    const void* p = fileData.data();
-    stbi_uc* imgData = stbi_load_from_memory(static_cast<const stbi_uc*>(p),
-        len,
-        &imgWidth,
-        &imgHeight,
-        &imgChannelsInFile,
-        kDesiredChannels);
-
-    MLG_CHECK(imgData, "Failed to decode image: {}", stbi_failure_reason());
-
-    StbDataPtr stbData(imgData);
-
-    const uint32_t uImgWidth = static_cast<uint32_t>(imgWidth);
-    const uint32_t uImgHeight = static_cast<uint32_t>(imgHeight);
-
-    MLG_CHECK(imgWidth > 0 && imgHeight > 0,
-        "Invalid image dimensions: {}x{}",
-        imgWidth,
-        imgHeight);
-
-    return MipImage::Create(uImgWidth, uImgHeight, TextureFormat::GetRGBA(), std::move(stbData));
-}
-
-/// Writes a mipmapped texture to the output directory in KTX2 format.
-Result<>
-WriteTexture(const CookDirs& cookDirs, const std::string_view path, const MipMapChain& mipmapChain)
-{
-    const std::filesystem::path srcPath = (cookDirs.InputDir / path);
-    const std::filesystem::path dstPath = (cookDirs.OutputDir / path);
-
-    // Ensure the output directory exists before writing the texture.
-    std::error_code ec;
-    std::filesystem::create_directories(dstPath.parent_path(), ec);
-    MLG_CHECK(!ec, "Failed to create output directory: {}", ec.message());
-
-    MLG_INFO("Writing: {} -> {}...", srcPath.string(), dstPath.string());
-
-    std::filesystem::path curDstPath = dstPath;
-
-    const std::string extension =
-        std::format("{}.ktx2", mipmapChain.GetFormat().GetExtension().AsStringView());
-
-    curDstPath.replace_extension(extension);
-
-    MLG_INFO("Writing: {} -> {}...", srcPath.string(), curDstPath.string());
-
-    MLG_CHECK(WriteKtx2(curDstPath, mipmapChain));
-
-    return Result<>::Ok;
-}
-
-Result<>
-CookTexture(CookTextureWorkerParams& params)
-{
-    Timer timer;
-    timer.Start();
-
-    auto rawImageResult = LoadRawTexture(params.CookDirs, params.TexturePath);
-    MLG_CHECK(rawImageResult);
-
-    MipImage baseMip = std::move(*rawImageResult);
-
-    // Create one block aligned mip chain for all encodings.
-    // This works ok when using bc7 and astc4x4 because they have the same block size.
-    // But if we ever use a different block size for ASTC, we may need to handle it differently.
-
-    const TextureFormat& bc7Format = TextureFormat::GetBC7();
-    const TextureFormat& astcFormat = TextureFormat::GetASTC();
-
-    const size_t bc7BlockAlignedWidth = bc7Format.GetBlockAlignedWidth(baseMip.GetWidth());
-    const size_t bc7BlockAlignedHeight = bc7Format.GetBlockAlignedHeight(baseMip.GetHeight());
-    const size_t astcBlockAlignedWidth = astcFormat.GetBlockAlignedWidth(baseMip.GetWidth());
-    const size_t astcBlockAlignedHeight = astcFormat.GetBlockAlignedHeight(baseMip.GetHeight());
-
-    const size_t blockAlignedWidth = std::max(bc7BlockAlignedWidth, astcBlockAlignedWidth);
-    const size_t blockAlignedHeight = std::max(bc7BlockAlignedHeight, astcBlockAlignedHeight);
-
-    if(baseMip.GetWidth() != blockAlignedWidth || baseMip.GetHeight() != blockAlignedHeight)
-    {
-        auto resizeResult = baseMip.Resize(static_cast<uint32_t>(blockAlignedWidth),
-            static_cast<uint32_t>(blockAlignedHeight));
-        MLG_CHECK(resizeResult, "Failed to resize base image to block aligned dimensions.");
-        baseMip = std::move(*resizeResult);
-    }
-
-    auto mipChainResult = MipMapChain::Create(std::move(baseMip));
-    MLG_CHECK(mipChainResult, "Failed to generate mip chain for texture: {}", params.TexturePath);
-
-    auto bc7Result = EncodeBC7(*mipChainResult, params.TexturePath);
-    MLG_CHECK(bc7Result, "Failed to encode BC7 texture: {}", params.TexturePath);
-
-    auto astcResult = EncodeASTC(*mipChainResult, params.TexturePath);
-    MLG_CHECK(astcResult, "Failed to encode ASTC texture: {}", params.TexturePath);
-
-    MLG_CHECK(WriteTexture(params.CookDirs, params.TexturePath, *bc7Result));
-    MLG_CHECK(WriteTexture(params.CookDirs, params.TexturePath, *astcResult));
-    MLG_CHECK(WriteTexture(params.CookDirs, params.TexturePath, *mipChainResult));
-
-    MLG_INFO("Cooked texture: {} in {} ms", params.TexturePath, timer.GetElapsedSeconds());
-
-    return Result<>::Ok;
-}
-
-/// Worker function for cooking a texture in a background thread.
-void
-CookTextureWorker(void* arg)
-{
-    CookTextureWorkerParams* params = static_cast<CookTextureWorkerParams*>(arg);
-    if(params)
-    {
-        params->Result = CookTexture(*params);
-
-        params->Latch->count_down();
-    }
-}
-
-Result<>
-WriteResourceBundle(const CookDirs& cookDirs,
-    const std::string_view inputFile,
-    const ResourceBundle& resourceBundle)
-{
-    const std::filesystem::path inPath = inputFile;
-    std::filesystem::path outputFilePath = cookDirs.OutputDir / inPath.filename();
-    outputFilePath.replace_extension(".bin");
-
-    ByteSpan byteSpans[] = { resourceBundle.GetBuffer() };
-    MLG_CHECK(WriteFile(outputFilePath, byteSpans));
-
-    MLG_INFO("Wrote resource bundle: {}", outputFilePath.string());
-
-    return Result<>::Ok;
-}
-
-Result<>
-Cook(const CmdLineArgs& args, ThreadPool& threadPool)
-{
-    Timer timer;
-    timer.Start();
-
-    MLG_CHECK(args.IsValid());
-
-    const Result<CookDirs> cookDirs = CookDirs::FromArgs(args);
-    MLG_CHECK(cookDirs);
-
-    auto loadResult = GltfLoader::Load(args.InputFile);
-    MLG_CHECK(loadResult);
-    const SceneDef sceneDef = std::move(*loadResult);
-
-    ResourceBundleBuilder builder;
-    const ResourceBundleBuilder::Options options //
-        {
-            .TextureEncodings = TextureResourceEncoding::All,
+            .SrcFilePath = args.InputFile,
+            .DstDirPath = args.OutputDir,
         };
 
-    auto buildResult = builder.Build(sceneDef, options);
-    MLG_CHECK(buildResult);
+    return CookTexture(params);
+}
 
-    const ResourceBundle bundle = std::move(*buildResult);
+Result<>
+CookScene(const CmdLineArgs& args)
+{
+    MLG_TRY_ASSIGN(const auto sceneCookParams, SceneCookParams::FromArgs(args));
 
-    const std::span<const TextureResource> textureRsrcs = bundle.GetResources<TextureResource>();
-
-    std::vector<std::string_view> texturePaths;
-    texturePaths.reserve(textureRsrcs.size());
-
-    for(const TextureResource& texRsrc : textureRsrcs)
-    {
-        texturePaths.push_back(bundle.GetStringView(texRsrc.TexturePath));
-    }
-
-    std::vector<CookTextureWorkerParams> cookTextureParams;
-    cookTextureParams.reserve(texturePaths.size());
-
-    // Initialize a latch to wait for texture cooking tasks to complete.
-    std::latch cookTextureLatch(static_cast<int>(texturePaths.size()));
-
-    MLG_DEFER
-    {
-        // In case of early exit due to error wait for all texture cooking tasks to complete before
-        // exiting the scope.
-        cookTextureLatch.wait();
-    };
-
-    for(const auto& inTexPath : texturePaths)
-    {
-        const auto inPathResult = RelativeFilePath::Create(inTexPath);
-        MLG_CHECK(inPathResult);
-
-        const CookTextureWorkerParams tmpParams //
-            {
-                .CookDirs = *cookDirs,
-                .TexturePath = *inPathResult,
-                .Latch = &cookTextureLatch,
-            };
-
-        CookTextureWorkerParams& params = cookTextureParams.emplace_back(tmpParams);
-
-        // CookTextureWorker(&params);
-
-        if(!threadPool.Enqueue(CookTextureWorker, &params))
-        {
-            params.Result = Result<>::Error;
-            params.Latch->count_down();
-        }
-    }
-
-    // Wait for completion
-    cookTextureLatch.wait();
-
-    Result<> cookTexResult = Result<>::Ok;
-
-    for(const CookTextureWorkerParams& params : cookTextureParams)
-    {
-        if(!params.Result)
-        {
-            cookTexResult = params.Result;
-            break;
-        }
-    }
-
-    MLG_CHECK(cookTexResult, "One or more texture cooking tasks failed");
-
-    MLG_CHECK(WriteResourceBundle(*cookDirs, args.InputFile, bundle));
-
-    timer.Stop();
-    MLG_INFO("Cook completed in {} ms", std::trunc(timer.GetElapsedSeconds() * 1000));
-
-    return Result<>::Ok;
+    return CookScene(sceneCookParams);
 }
 
 } // namespace
@@ -430,7 +137,66 @@ int
 main(int argc, char** argv)
 {
     Log::SetLevel(Log::Level::Trace);
-    ThreadPool threadPool;
+
+    const std::span<char*> origArgs(argv, static_cast<size_t>(argc));
+
+    std::vector<std::string> expandedArgs;
+
+    // Response files are indicated by an '@' character at the beginning of the first argument.
+    // If the first arg is a response file then all args should be read from the response file
+    // and the response file arg will be the only arg read from the cmd line.
+
+    //NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    if(origArgs.size() > 1 && origArgs[1][0] == '@')
+    {
+        // Expand response file arguments and set current working directory to the response file's
+        // directory.
+
+        // Args are one per line in the response file.
+        // E.g. args like -i "foo" -o "bar" would be written as:
+        // -i
+        // "foo"
+        // -o
+        // "bar"
+
+        const char* responseFile = origArgs[1] + 1;
+
+        auto responseArgsResult = ExpandResponseFile(responseFile);
+        if(!responseArgsResult)
+        {
+            MLG_ERROR("Failed to expand response file: {}", responseFile);
+            return 1;
+        }
+        expandedArgs = std::move(*responseArgsResult);
+
+        const std::filesystem::path responseFilePath = responseFile;
+
+        // Change the current working directory to the response file's parent directory.
+        const std::filesystem::path parentPath = responseFilePath.parent_path();
+
+        // If the parent path is empty then we don't need to change the current working directory.
+        if(!parentPath.empty())
+        {
+            std::error_code ec;
+            std::filesystem::current_path(parentPath, ec);
+            if(ec)
+            {
+                MLG_ERROR("Failed to set current working directory: {} - {}",
+                    parentPath.string(),
+                    ec.message());
+                return 1;
+            }
+        }
+    }
+    else
+    {
+        // Skip the program name (first argument)
+        for(const char* arg : origArgs.subspan(1))
+        {
+            expandedArgs.emplace_back(arg);
+        }
+    }
+    //NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
     std::error_code ec;
     auto cwd = std::filesystem::current_path(ec);
@@ -441,13 +207,49 @@ main(int argc, char** argv)
     }
     MLG_INFO("Current working directory: {}", cwd.string());
 
-    const CmdLineArgs args = ParseArgs(argc, argv);
+    std::vector<std::string_view> args;
 
-    const Result<> result = Cook(args, threadPool);
-    if(!result)
+    // + 1 for the program name
+    args.reserve(expandedArgs.size() + 1);
+
+    args.emplace_back(origArgs[0]);
+
+    for(const std::string& arg : expandedArgs)
+    {
+        args.emplace_back(arg);
+    }
+
+    const CmdLineArgs cmdArgs = ParseArgs(args);
+    
+    if(!cmdArgs.IsValid())
     {
         Usage();
         return 1;
+    }
+
+    if(!CreateOutputDir(cmdArgs.OutputDir))
+    {
+        Usage();
+        return 1;
+    }
+
+    if(cmdArgs.Type == CmdLineArgs::CookType::Texture)
+    {
+        const Result<> result = CookTexture(cmdArgs);
+        if(!result)
+        {
+            Usage();
+            return 1;
+        }
+    }
+    else if(cmdArgs.Type == CmdLineArgs::CookType::Scene)
+    {
+        const Result<> result = CookScene(cmdArgs);
+        if(!result)
+        {
+            Usage();
+            return 1;
+        }
     }
 
     return 0;

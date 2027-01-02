@@ -1,0 +1,5 @@
+texture
+-i
+assets/textures/Ant.png
+-o
+runtime/textures

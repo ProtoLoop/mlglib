@@ -1,5 +1,7 @@
 #include "Encoders.h"
 
+#include "Timer.h"
+
 #include <astcenc.h>
 #include <bc7enc.h>
 #include <memory>
@@ -8,8 +10,11 @@ namespace
 {
 // Encodes an image as BC7.
 Result<MipImage>
-EncodeBC7Mip(const MipImage& srcMip, const std::string_view texturePath, const uint32_t mipLevel)
+EncodeBC7Mip(const MipImage& srcMip, const std::string_view textureName, const uint32_t mipLevel)
 {
+    Timer timer;
+    timer.Start();
+
     MLG_CHECK(srcMip.GetFormat() == TextureFormat::GetRGBA(), "Source mip must be in RGBA format");
 
     constexpr uint32_t kChannelCount = 4;
@@ -17,7 +22,7 @@ EncodeBC7Mip(const MipImage& srcMip, const std::string_view texturePath, const u
 
     const TextureFormat& bc7Format = TextureFormat::GetBC7();
 
-    MLG_INFO("Encoding {} -> BC7 (mip {})...", texturePath, mipLevel);
+    MLG_INFO("Encoding {} -> BC7 (mip {})...", textureName, mipLevel);
 
     const uint32_t srcWidth = srcMip.GetWidth();
     const uint32_t srcHeight = srcMip.GetHeight();
@@ -110,6 +115,8 @@ EncodeBC7Mip(const MipImage& srcMip, const std::string_view texturePath, const u
         dstBytes = dstBytes.subspan(dstRowStride);
     }
 
+    MLG_INFO("  {} -> BC7 (mip {}): {} s", textureName, mipLevel, timer.GetElapsedSeconds());
+
     return MipImage::Create(srcWidth, srcHeight, bc7Format, std::move(outputBytes));
 }
 
@@ -122,9 +129,12 @@ struct AstcContextDeleter
 Result<MipImage>
 EncodeASTCMip(const MipImage& srcMip,
     astcenc_context& context,
-    const std::string_view texturePath,
+    const std::string_view textureName,
     const uint32_t mipLevel)
 {
+    Timer timer;
+    timer.Start();
+
     MLG_CHECK(srcMip.GetFormat() == TextureFormat::GetRGBA(), "Source mip must be in RGBA format");
 
     constexpr uint32_t kImageDepth = 1;
@@ -138,7 +148,7 @@ EncodeASTCMip(const MipImage& srcMip,
         };
     const TextureFormat& astcFormat = TextureFormat::GetASTC();
 
-    MLG_INFO("Encoding {} -> ASTC (mip {})...", texturePath, mipLevel);
+    MLG_INFO("Encoding {} -> ASTC (mip {})...", textureName, mipLevel);
 
     std::vector<std::byte> outputBytes(
         astcFormat.GetBlockAlignedSizeofData(srcMip.GetWidth(), srcMip.GetHeight()));
@@ -168,6 +178,8 @@ EncodeASTCMip(const MipImage& srcMip,
         "ASTC encoding failed: {}",
         astcenc_get_error_string(status));
 
+    MLG_INFO("  {} -> ASTC (mip {}): {} s", textureName, mipLevel, timer.GetElapsedSeconds());
+
     return MipImage::Create(srcMip.GetWidth(),
         srcMip.GetHeight(),
         astcFormat,
@@ -177,7 +189,7 @@ EncodeASTCMip(const MipImage& srcMip,
 } // namespace
 
 Result<MipMapChain>
-EncodeBC7(const MipMapChain& mipChain, const std::string_view texturePath)
+EncodeBC7(const MipMapChain& mipChain, const std::string_view textureName)
 {
     MLG_CHECK(mipChain.GetFormat() == TextureFormat::GetRGBA(),
         "Only RGBA format is supported for BC7 encoding");
@@ -199,8 +211,8 @@ EncodeBC7(const MipMapChain& mipChain, const std::string_view texturePath)
 
     for(size_t i = 0; i < mipMaps.size(); ++i)
     {
-        auto encodeResult = EncodeBC7Mip(mipMaps[i], texturePath, static_cast<uint32_t>(i));
-        MLG_CHECK(encodeResult, "Failed to encode BC7 mip level for texture: {}", texturePath);
+        auto encodeResult = EncodeBC7Mip(mipMaps[i], textureName, static_cast<uint32_t>(i));
+        MLG_CHECK(encodeResult, "Failed to encode BC7 mip level for texture: {}", textureName);
         mipmaps.emplace_back(std::move(*encodeResult));
     }
 
@@ -208,7 +220,7 @@ EncodeBC7(const MipMapChain& mipChain, const std::string_view texturePath)
 }
 
 Result<MipMapChain>
-EncodeASTC(const MipMapChain& mipChain, const std::string_view texturePath)
+EncodeASTC(const MipMapChain& mipChain, const std::string_view textureName)
 {
     MLG_CHECK(mipChain.GetFormat() == TextureFormat::GetRGBA(),
         "Only RGBA format is supported for ASTC encoding");
@@ -226,7 +238,7 @@ EncodeASTC(const MipMapChain& mipChain, const std::string_view texturePath)
     MLG_CHECK(baseMip.GetWidth() == blockAlignedWidth && baseMip.GetHeight() == blockAlignedHeight,
         "Base mip image must be block aligned for ASTC encoding");
 
-    const float kQuality = ASTCENC_PRE_MEDIUM;
+    const float kQuality = ASTCENC_PRE_THOROUGH;
     constexpr uint32_t kBlockDepth = 1;
     constexpr uint32_t kThreadCount = 1;
     constexpr uint32_t kFlags = 0;
@@ -258,8 +270,8 @@ EncodeASTC(const MipMapChain& mipChain, const std::string_view texturePath)
     for(size_t i = 0; i < mipMaps.size(); ++i)
     {
         auto encodeResult =
-            EncodeASTCMip(mipMaps[i], *context, texturePath, static_cast<uint32_t>(i));
-        MLG_CHECK(encodeResult, "Failed to encode ASTC mip level for texture: {}", texturePath);
+            EncodeASTCMip(mipMaps[i], *context, textureName, static_cast<uint32_t>(i));
+        MLG_CHECK(encodeResult, "Failed to encode ASTC mip level for texture: {}", textureName);
         mipmaps.emplace_back(std::move(*encodeResult));
     }
 

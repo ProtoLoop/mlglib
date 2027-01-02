@@ -1,0 +1,5 @@
+scene
+-i
+assets/main_sponza/NewSponza_Main_glTF_003.gltf
+-o
+runtime/main_sponza

@@ -310,6 +310,14 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
   target_link_libraries(bc7enc_rdo PRIVATE m)
 endif()
 
+# Texture compression stays optimized in every build configuration.
+foreach(encoder_target IN ITEMS astcenc-native-static bc7enc_rdo)
+  target_compile_options(${encoder_target} PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-O3>
+    $<$<CXX_COMPILER_ID:MSVC>:/O2 /RTC->
+  )
+endforeach()
+
 # ============================================================
 # Enable clang-tidy only after all thirdparty targets exist
 # ============================================================
@@ -493,7 +501,13 @@ endfunction()
 add_project_executable(Cook
   SOURCES tools/Cook/Cook.cpp
   LIBRARIES mlglib::mlglib)
-target_sources(Cook PRIVATE tools/Cook/Ktx2Writer.cpp tools/Cook/MipMapChain.cpp tools/Cook/Encoders.cpp)
+target_sources(Cook PRIVATE
+tools/Cook/Encoders.cpp
+tools/Cook/Ktx2Writer.cpp
+tools/Cook/MipMapChain.cpp
+tools/Cook/SceneCooker.cpp
+tools/Cook/TextureCooker.cpp
+)
 target_link_libraries(Cook PRIVATE bc7enc_rdo astcenc-native-static)
 target_include_directories(Cook SYSTEM PRIVATE thirdparty/stb)
 

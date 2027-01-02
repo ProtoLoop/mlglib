@@ -71,7 +71,7 @@
             "type": "cppvsdbg",
             "request": "launch",
             "program": "${workspaceFolder}/build/native/${input:buildType}/Cook.exe",
-            "args": ["-i", "${input:inputFile}", "-o", "${input:outputFile}"],
+            "args": ["@${input:responseFile}"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "presentation": {
@@ -84,7 +84,7 @@
             "type": "cppdbg",
             "request": "launch",
             "program": "${workspaceFolder}/build/native/${input:buildType}/Cook",
-            "args": ["-i", "${input:inputFile}", "-o", "${input:outputFile}"],
+            "args": ["@${input:responseFile}"],
             "cwd": "${workspaceFolder}",
             "externalConsole": false,
             "MIMode": "gdb",
@@ -121,7 +121,7 @@
             "request": "launch",
             "expressions": "native",
             "program": "${workspaceFolder}/build/native/${input:buildType}/Cook",
-            "args": ["-i", "${input:inputFile}", "-o", "${input:outputFile}"],
+            "args": ["@${input:responseFile}"],
             "cwd": "${workspaceFolder}",
             "env": {
                 "ASAN_OPTIONS": "abort_on_error=0",
@@ -159,14 +159,9 @@
             "default": "SimpleLevel"
         },
         {
-            "id": "inputFile",
+            "id": "responseFile",
             "type": "promptString",
-            "description": "Input file for Cook"
-        },
-        {
-            "id": "outputFile",
-            "type": "promptString",
-            "description": "Output file for Cook"
+            "description": "Response file for Cook"
         }
     ]
 }

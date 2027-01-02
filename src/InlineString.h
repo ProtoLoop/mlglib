@@ -177,6 +177,12 @@ public:
         return std::string_view(a) <=> std::string_view(b);
     }
 
+    template<size_t M>
+    friend auto operator<=>(const InlineString& a, const InlineString<M>& b)
+    {
+        return std::string_view(a) <=> std::string_view(b);
+    }
+
     friend auto operator<=>(const InlineString& a, const std::string_view b)
     {
         return std::string_view(a) <=> b;
@@ -197,6 +203,17 @@ public:
         return false;
     }
 
+    template<size_t M>
+    friend bool operator==(const InlineString& a, const InlineString<M>& b)
+    {
+        if(a.GetHashCode() == b.GetHashCode())
+        {
+            return std::string_view(a) == std::string_view(b);
+        }
+
+        return false;
+    }
+
     friend bool operator==(const InlineString& a, const std::string_view b)
     {
         return std::string_view(a) == b;
@@ -207,6 +224,11 @@ public:
         return a == std::string_view(b);
     }
 
+    template<size_t M>
+    friend bool operator!=(const InlineString& a, const InlineString<M>& b)
+    {
+        return !(a == b);
+    }
     friend bool operator!=(const InlineString& a, const InlineString& b) { return !(a == b); }
     friend bool operator!=(const InlineString& a, const std::string_view b) { return !(a == b); }
     friend bool operator!=(const std::string_view a, const InlineString& b) { return !(a == b); }

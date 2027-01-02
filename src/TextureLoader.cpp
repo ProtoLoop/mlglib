@@ -63,46 +63,37 @@ TextureLoader::LoadFromResource(const GpuHelper& gpuHelper,
     const std::string_view texturePath = resourceBundle.GetStringView(texRsrc.TexturePath);
     MLG_CHECK(!texturePath.empty(), "Texture path is empty");
 
-    const auto relPathResult = RelativeFilePath::Create(texturePath);
-    MLG_CHECK(relPathResult, "Failed to create relative file path");
+    MLG_TRY_ASSIGN(auto relPath,
+        RelativeFilePath::Create(texturePath),
+        "Failed to create relative file path");
+    
+    if(relPath.GetExtension() == ".*")
+    {
+        InlineString<> ktx2Extension;
 
-    RelativeFilePath relPath = *relPathResult;
+        if(gpuHelper.HasTextureFormat(TextureFormat::FormatIdentifier::ASTC))
+        {
+            const std::string_view astcExtension =
+                TextureFormat::GetASTC().GetExtension().AsStringView();
+            ktx2Extension = InlineString<>::Format("{}.{}", astcExtension, "ktx2");
+        }
+        else if(gpuHelper.HasTextureFormat(TextureFormat::FormatIdentifier::BC7))
+        {
+            const std::string_view bc7Extension = TextureFormat::GetBC7().GetExtension().AsStringView();
+            ktx2Extension = InlineString<>::Format("{}.{}", bc7Extension, "ktx2");
+        }
+        else
+        {
+            const std::string_view rgbaExtension =
+                TextureFormat::GetRGBA().GetExtension().AsStringView();
+            ktx2Extension = InlineString<>::Format("{}.{}", rgbaExtension, "ktx2");
+        }
 
-    if((texRsrc.HasASTCEncoding())
-        && gpuHelper.HasTextureFormat(TextureFormat::FormatIdentifier::ASTC))
-    {
-        const std::string_view astcExtension =
-            TextureFormat::GetASTC().GetExtension().AsStringView();
-        const InlineString<> ktx2Extension =
-            InlineString<>::Format("{}.{}", astcExtension, "ktx2");
-        const auto pathResult = relPath.ReplaceExtension(ktx2Extension);
-        MLG_CHECK(pathResult, "Failed to replace extension for {} with {}", relPath, ktx2Extension);
-        relPath = *pathResult;
-    }
-    else if((texRsrc.HasBC7Encoding())
-        && gpuHelper.HasTextureFormat(TextureFormat::FormatIdentifier::BC7))
-    {
-        const std::string_view bc7Extension = TextureFormat::GetBC7().GetExtension().AsStringView();
-        const InlineString<> ktx2Extension =
-            InlineString<>::Format("{}.{}", bc7Extension, "ktx2");
-        const auto pathResult = relPath.ReplaceExtension(ktx2Extension);
-        MLG_CHECK(pathResult, "Failed to replace extension for {} with {}", relPath, ktx2Extension);
-        relPath = *pathResult;
-    }
-    else if(texRsrc.HasRGBAEncoding())
-    {
-        const std::string_view rgbaExtension = TextureFormat::GetRGBA().GetExtension().AsStringView();
-        const InlineString<> ktx2Extension =
-            InlineString<>::Format("{}.{}", rgbaExtension, "ktx2");
-        const auto pathResult = relPath.ReplaceExtension(ktx2Extension);
-        MLG_CHECK(pathResult, "Failed to replace extension for {} with {}", relPath, ktx2Extension);
-        relPath = *pathResult;
-    }
-    else
-    {
-        MLG_CHECK(texRsrc.Encodings == TextureResourceEncoding::None,
-            "No supported cooked texture encoding for {}",
-            texturePath);
+        MLG_TRY_ASSIGN(relPath,
+            relPath.ReplaceExtension(ktx2Extension),
+            "Failed to replace extension for {} with {}",
+            relPath,
+            ktx2Extension);
     }
 
     const auto fullPathResult = workingDirectory.Join(relPath);

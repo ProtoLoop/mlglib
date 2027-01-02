@@ -30,7 +30,7 @@ CreateScene()
 
     meshDef.MaterialDef = MaterialDef //
         {
-            .BaseTexturePath{ "images/StainedGlass.png" },
+            .BaseTexturePath{ "textures/StainedGlass.*" },
             .Color{ "#FFFFFF"_rgba },
             .AlphaMode = AlphaMode::Blend,
             .Metalness = 0,

@@ -7,13 +7,14 @@
 
 #include <cstddef>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <limits>
 #include <map>
 #include <memory>
-#include <ranges>
 #include <SDL3/SDL_stdinc.h>
 #include <span>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
@@ -98,14 +99,6 @@ struct FlatNodeDef
     IndexType FirstChildIndex;
 };
 
-/// Used when constructing a std::map to keep track of the original indices of the values.
-template<typename T>
-struct IndexEntry
-{
-    T Value;
-    size_t Index;
-};
-
 /// Used when flattening a node hierarchy into a breadth-first ordered vector of FlatNodeDef
 /// objects.
 struct PendingNode
@@ -124,38 +117,114 @@ constexpr size_t kMaxMeshCount = std::min( //
         static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
     });
 
-using MaterialLookup = std::map<MaterialDef, IndexEntry<MaterialResource>>;
-using TextureLookup = std::map<std::string_view, IndexEntry<TextureResource>>;
-using StringLookup = std::map<std::string_view, StringResource>;
-using ModelLookup = std::map<std::string_view, IndexEntry<ModelResource>>;
-
-/// Converts a std::map to a std::vector by extracting the values.
-template<typename K, typename V>
-std::vector<V>
-MapToVector(const std::map<K, V>& map)
+class StringCache
 {
-    std::vector<V> vector;
-    vector.reserve(map.size());
-    for(const auto& [key, value] : map)
+public:
+    StringResource GetOrAdd(const std::string_view& str)
     {
-        vector.push_back(value);
-    }
-    return vector;
-}
+        MLG_ABORTIF(str.empty(), "String is empty: {}", str);
 
-/// Converts a std::map to a std::vector by extracting the values from IndexEntry objects.
-template<typename K, typename V>
-std::vector<V>
-MapToVector(const std::map<K, IndexEntry<V>>& map)
-{
-    std::vector<V> vector;
-    vector.reserve(map.size());
-    for(const auto& [key, value] : map)
-    {
-        vector.push_back(value.Value);
+        auto it = m_Cache.find(str);
+        if(it == m_Cache.end())
+        {
+            static const size_t kMaxStringCount = std::min( //
+                {
+                    CacheType().max_size(),
+                    StringStorageType().max_size(),
+                    static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
+                });
+
+            MLG_ABORTIF(m_Cache.size() >= kMaxStringCount, "String count out of range: {}", str);
+            MLG_ABORTIF(kMaxCharCount - m_CharStorage.size() < str.size(),
+                "Character count out of range: {}",
+                str);
+
+            const StringResource stringResource //
+                {
+                    .CharIndex = static_cast<OffsetType>(m_CharStorage.size()),
+                    .Length = static_cast<IndexType>(str.size()),
+                };
+            m_CharStorage.insert(m_CharStorage.end(), str.begin(), str.end());
+            m_KeyStorage.emplace_back(str);
+            m_Cache[m_KeyStorage.back()] = m_StringStorage.size();
+            m_StringStorage.push_back(stringResource);
+
+            return stringResource;
+        }
+        return m_StringStorage[it->second];
     }
-    return vector;
-}
+
+    Result<StringResource> Get(const std::string_view& str) const
+    {
+        auto it = m_Cache.find(str);
+        MLG_CHECK(it != m_Cache.end(), "String not found: {}", str);
+        return m_StringStorage[it->second];
+    }
+
+    std::span<const char> GetChars() const { return m_CharStorage; }
+
+    std::span<const StringResource> GetStrings() const { return m_StringStorage; }
+
+private:
+    using CacheType = std::map<std::string_view, size_t>;
+    using StringStorageType = std::vector<StringResource>;
+
+    // Maps string views to their corresponding StringResource.
+    CacheType m_Cache;
+    // Stores the actual string data to ensure string views remain valid.
+    std::deque<std::string> m_KeyStorage;
+    // Stores the StringResource objects corresponding to the strings.
+    StringStorageType m_StringStorage;
+    // Stores the characters of all strings contiguously.
+    std::vector<char> m_CharStorage;
+};
+
+template<typename K, typename V>
+class ResourceCache
+{
+public:
+
+    void Add(const K& key, const V& value)
+    {
+        if(!m_Map.contains(key))
+        {
+            MLG_ABORTIF(m_Map.size() >= MapType().max_size(), "Resource count out of range");
+            MLG_ABORTIF(m_Storage.size() >= StorageType().max_size(),
+                "Resource count out of range");
+            MLG_ABORTIF(m_Storage.size() >= std::numeric_limits<IndexType>::max(),
+                "Resource count out of range");
+            m_Map[key] = static_cast<IndexType>(m_Storage.size());
+            m_Storage.push_back(value);
+        }
+    }
+
+    bool Contains(const K& key) const
+    {
+        return m_Map.contains(key);
+    }
+
+    std::span<const V> GetResources() const { return m_Storage; }    
+
+    Result<IndexType> GetIndex(const K& key) const
+    {
+        auto it = m_Map.find(key);
+        MLG_CHECK(it != m_Map.end(), "Resource not found");
+        return it->second;
+    }
+
+private:
+    using MapType = std::map<K, IndexType>;
+    using StorageType = std::vector<V>;
+    MapType m_Map;
+    StorageType m_Storage;
+};
+
+/// Maps a MaterialDef to its corresponding MaterialResource index entry.
+using MaterialResourceCache = ResourceCache<MaterialDef, MaterialResource>;
+/// Maps a texture path to its corresponding TextureResource.
+using TextureResourceCache = ResourceCache<std::string, TextureResource>;
+/// Maps a model name to its corresponding ModelResource index entry.
+using ModelResourceCache = ResourceCache<std::string, ModelResource>;
 
 /// Calculates the padding needed to align the given size for type T.
 template<typename T>
@@ -173,6 +242,12 @@ AppendPad(std::vector<std::byte>& buffer)
 {
     const size_t pad = Pad<T>(buffer.size());
     buffer.insert(buffer.end(), pad, std::byte{ 0 });
+}
+
+std::string
+MakeLogicalTexturePath(const std::string_view texturePath)
+{
+    return std::filesystem::path(texturePath).replace_extension(".*").string();
 }
 
 /// Flattens a hierarchy of nodes into a breadth-first ordered vector of FlatNodeDef objects.
@@ -286,194 +361,77 @@ CollectMeshDefs(const std::span<const ModelDef> modelDefs)
     return meshDefs;
 }
 
-/// Adds a string to the string resource map and character buffer.
-Result<StringResource>
-AddString(StringLookup& stringResourceMap, std::vector<char>& chars, const std::string_view str)
+Result<TextureResourceCache>
+CollectTextures(const std::span<const MeshDef* const> meshDefs, StringCache& stringCache)
 {
-    MLG_CHECK(!str.empty(), "String is empty");
-
-    MLG_CHECK(!stringResourceMap.contains(str), "String already exists: {}", str);
-
-    const size_t strLen = str.length();
-    const size_t charIndex = chars.size();
-
-    const StringResource sr = StringResource //
-        {
-            .CharIndex = static_cast<IndexType>(charIndex),
-            .Length = static_cast<IndexType>(strLen),
-        };
-
-    MLG_CHECK(!safeint::AddWillOverflow(charIndex, strLen, kMaxCharCount),
-        "Character buffer overflow: {}",
-        str);
-
-    chars.append_range(str);
-
-    static const size_t kMaxStringCount = std::min( //
-        {
-            StringLookup().max_size(),
-            static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
-        });
-
-    MLG_CHECK(stringResourceMap.size() < kMaxStringCount, "String count out of range: {}", str);
-    stringResourceMap.emplace(str, sr);
-
-    return sr;
-}
-
-Result<StringLookup>
-CollectStrings(const std::span<const FlatNodeDef> flatNodeDefs,
-    const std::span<const MeshDef* const> meshDefs,
-    std::vector<char>& chars)
-{
-    StringLookup stringResourceMap;
-
-    chars.clear();
-
-    // Collect unique strings from node names.
-    for(const FlatNodeDef& flatNodeDef : flatNodeDefs)
-    {
-        const Result<> result = std::visit(
-            [&](const auto* nodeDef) -> Result<>
-            {
-                if(!stringResourceMap.contains(nodeDef->Name))
-                {
-                    MLG_CHECK(AddString(stringResourceMap, chars, nodeDef->Name));
-                }
-                return Result<>::Ok;
-            },
-            flatNodeDef.NodeDefPtr);
-
-        MLG_CHECK(result);
-    }
-
-    // Collect unique strings from texture paths.
-    for(const MeshDef* meshDef : meshDefs)
-    {
-        if(!meshDef->MaterialDef.BaseTexturePath.empty()
-            && !stringResourceMap.contains(meshDef->MaterialDef.BaseTexturePath))
-        {
-            MLG_CHECK(AddString(stringResourceMap, chars, meshDef->MaterialDef.BaseTexturePath));
-        }
-    }
-
-    return stringResourceMap;
-}
-
-Result<TextureLookup>
-CollectTextures(const std::span<const MeshDef* const> meshDefs,
-    const StringLookup& stringIndexMap,
-    const ResourceBundleBuilder::Options& options)
-{
-    MLG_CHECK(0 == (options.TextureEncodings & ~TextureResourceEncoding::All),
-        "Invalid texture encodings specified: {:#08b}",
-        options.TextureEncodings);
-
-    static const size_t kMaxTextureCount = std::min( //
-        {
-            TextureLookup().max_size(),
-            static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
-        });
-
-    TextureLookup textureIndexMap;
+    TextureResourceCache textureCache;
 
     for(const MeshDef* meshDef : meshDefs)
     {
-        const std::string_view texPath = meshDef->MaterialDef.BaseTexturePath;
+        const std::string texPath(meshDef->MaterialDef.BaseTexturePath);
+
         if(texPath.empty())
         {
             continue;
         }
 
-        if(textureIndexMap.contains(texPath))
+        if(textureCache.Contains(texPath))
         {
             continue;
         }
 
-        const auto it = stringIndexMap.find(texPath);
+        const std::string logicalTexPath = MakeLogicalTexturePath(meshDef->MaterialDef.BaseTexturePath);
 
-        // The string resource map was built from the texture paths so the
-        // lookup should succeed 100%.
-        MLG_ASSERT(it != stringIndexMap.end());
-
-        const auto& stringRsrc = it->second;
+        const StringResource stringRsrc = stringCache.GetOrAdd(logicalTexPath);
 
         const TextureResource texRsrc //
             {
                 .TexturePath = stringRsrc,
-                .Encodings = options.TextureEncodings,
             };
 
-        MLG_CHECK(textureIndexMap.size() < kMaxTextureCount, "Texture index out of range");
-
-        // Index will be filled later
-        textureIndexMap.emplace(texPath, texRsrc);
+        textureCache.Add(texPath, texRsrc);
     }
 
-    size_t index = 0;
-    for(auto& [texPath, entry] : textureIndexMap)
-    {
-        // Fill in the index.
-        entry.Index = index++;
-    }
-
-    return textureIndexMap;
+    return textureCache;
 }
 
-Result<MaterialLookup>
+Result<MaterialResourceCache>
 CollectMaterials(const std::span<const MeshDef* const> meshDefs,
-    const TextureLookup& textureIndexMap)
+    const TextureResourceCache& textureCache)
 {
-    MaterialLookup materialIndexMap;
-
-    static const size_t kMaxMaterialCount = std::min( //
-        {
-            MaterialLookup().max_size(),
-            static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
-        });
+    MaterialResourceCache materialCache;
 
     for(const MeshDef* meshDef : meshDefs)
     {
-        if(!materialIndexMap.contains(meshDef->MaterialDef))
+        if(materialCache.Contains(meshDef->MaterialDef))
         {
-            const MaterialDef& materialDef = meshDef->MaterialDef;
-
-            IndexType baseTextureIndex = kInvalidIndex;
-
-            const std::string_view texPath = materialDef.BaseTexturePath;
-
-            if(!texPath.empty())
-            {
-                auto it = textureIndexMap.find(texPath);
-                MLG_CHECK(it != textureIndexMap.end(), "Texture not found: {}", texPath);
-                const IndexEntry<TextureResource>& entry = it->second;
-                baseTextureIndex = static_cast<IndexType>(entry.Index);
-            }
-
-            const MaterialResource materialResource //
-                {
-                    .BaseTextureIndex = baseTextureIndex,
-                    .Color = materialDef.Color,
-                    .AlphaMode = materialDef.AlphaMode,
-                    .Metalness = materialDef.Metalness,
-                    .Roughness = materialDef.Roughness,
-                };
-
-            MLG_CHECK(materialIndexMap.size() < kMaxMaterialCount, "Material index out of range");
-
-            // Index will be filled later
-            materialIndexMap.emplace(meshDef->MaterialDef, materialResource);
+            continue;
         }
+
+        const MaterialDef& materialDef = meshDef->MaterialDef;
+
+        IndexType baseTextureIndex = kInvalidIndex;
+
+        const std::string texPath(meshDef->MaterialDef.BaseTexturePath);
+
+        if(!texPath.empty())
+        {
+            MLG_TRY_ASSIGN(baseTextureIndex, textureCache.GetIndex(texPath));
+        }
+
+        const MaterialResource materialResource //
+            {
+                .BaseTextureIndex = baseTextureIndex,
+                .Color = materialDef.Color,
+                .AlphaMode = materialDef.AlphaMode,
+                .Metalness = materialDef.Metalness,
+                .Roughness = materialDef.Roughness,
+            };
+
+        materialCache.Add(materialDef, materialResource);
     }
 
-    size_t index = 0;
-    for(auto& [mtlDef, entry] : materialIndexMap)
-    {
-        // Fill in the index.
-        entry.Index = index++;
-    }
-
-    return materialIndexMap;
+    return materialCache;
 }
 
 Result<std::vector<Vertex>>
@@ -533,7 +491,7 @@ CollectIndices(const std::span<const MeshDef* const> meshDefs)
 
 Result<std::vector<MeshResource>>
 CollectMeshes(const std::span<const MeshDef* const> meshDefs,
-    const MaterialLookup& materialIndexMap)
+    const MaterialResourceCache& materialCache)
 {
     MLG_CHECK(meshDefs.size() <= kMaxMeshCount, "Mesh count out of range");
 
@@ -548,15 +506,12 @@ CollectMeshes(const std::span<const MeshDef* const> meshDefs,
         const BoundingBox boundingBox =
             BoundingBox::FromVertices(meshDef->Vertices, meshDef->Indices);
 
-        const auto it = materialIndexMap.find(meshDef->MaterialDef);
-        MLG_CHECK(it != materialIndexMap.end(), "Material not found");
-        const IndexEntry<MaterialResource>& entry = it->second;
+        MLG_TRY_ASSIGN(const IndexType materialIndex, materialCache.GetIndex(meshDef->MaterialDef));
 
         // At this point vertices/indices/materials have been confirmed to not
         // exceed the max count so no checking is needed.
         const size_t indexCount = meshDef->Indices.size();
         const size_t vertexCount = meshDef->Vertices.size();
-        const size_t materialIndex = entry.Index;
 
         const MeshResource mesh //
             {
@@ -580,16 +535,10 @@ CollectMeshes(const std::span<const MeshDef* const> meshDefs,
     return meshes;
 }
 
-Result<ModelLookup>
+Result<ModelResourceCache>
 CollectModels(const std::span<const ModelDef> modelDefs, const std::span<const MeshResource> meshes)
 {
-    ModelLookup modelIndexMap;
-
-    static const size_t kMaxModelCount = std::min( //
-        {
-            ModelLookup().max_size(),
-            static_cast<size_t>(std::numeric_limits<uint32_t>::max()),
-        });
+    ModelResourceCache modelCache;
 
     size_t meshIndex = 0;
 
@@ -612,11 +561,11 @@ CollectModels(const std::span<const ModelDef> modelDefs, const std::span<const M
             boundingBox += mesh.BoundingBox;
         }
 
-        const std::string_view modelName = modelDef.Name;
+        const std::string modelName(modelDef.Name);
 
         MLG_CHECK(!modelName.empty(), "Model name is empty");
 
-        MLG_CHECK(!modelIndexMap.contains(modelName), "Duplicate model name: {}", modelName);
+        MLG_CHECK(!modelCache.Contains(modelName), "Duplicate model name: {}", modelName);
 
         const ModelResource model //
             {
@@ -625,27 +574,17 @@ CollectModels(const std::span<const ModelDef> modelDefs, const std::span<const M
                 .BoundingBox = boundingBox,
             };
 
-        MLG_CHECK(modelIndexMap.size() < kMaxModelCount, "Model index out of range");
-
-        // Index will be filled later
-        modelIndexMap.emplace(modelName, model);
+        modelCache.Add(modelName, model);
 
         meshIndex += meshCount;
     }
 
-    size_t index = 0;
-    for(auto& [modelName, entry] : modelIndexMap)
-    {
-        // Fill in the index.
-        entry.Index = index++;
-    }
-
-    return modelIndexMap;
+    return modelCache;
 }
 
 Result<std::vector<ModelInstanceResource>>
 CollectModelInstances(const std::span<const FlatNodeDef> flatNodeDefs,
-    const ModelLookup& modelIndexMap)
+    const ModelResourceCache& modelCache)
 {
     std::vector<ModelInstanceResource> modelInstances;
 
@@ -682,12 +621,8 @@ CollectModelInstances(const std::span<const FlatNodeDef> flatNodeDefs,
 
                 if(optModel)
                 {
-                    const ModelRef& modelRef = *optModel;
-                    auto it = modelIndexMap.find(modelRef.Name);
-                    MLG_CHECK(it != modelIndexMap.end(), "Model not found: {}", modelRef.Name);
-                    const IndexEntry<ModelResource>& modelEntry = it->second;
-
-                    const size_t modelIdx = modelEntry.Index;
+                    const std::string modelName(optModel->Name);
+                    MLG_TRY_ASSIGN(const IndexType modelIdx, modelCache.GetIndex(modelName));
 
                     const ModelInstanceResource modelInstance //
                         {
@@ -909,30 +844,32 @@ CollectCameras(const std::span<const FlatNodeDef> flatNodeDefs)
                             .NodeIndex = static_cast<IndexType>(nodeIndex),
                         };
 
-                    std::visit([&](const auto& projection)
-                    {
-                        using projType = std::decay_t<decltype(projection)>;
-                        if constexpr (std::is_same_v<projType, Projection::Perspective>)
+                    std::visit(
+                        [&](const auto& projection)
                         {
-                            cameraRsrc.ProjectionType = ProjectionTypeResource::Perspective;
-                            cameraRsrc.PerspFovYDegrees = projection.Fov.ToDegrees();
-                            cameraRsrc.AspectRatio = projection.AspectRatio;
-                            cameraRsrc.NearClip = projection.NearClip;
-                            cameraRsrc.FarClip = projection.FarClip;
-                        }
-                        else if constexpr (std::is_same_v<projType, Projection::Orthographic>)
-                        {
-                            cameraRsrc.ProjectionType = ProjectionTypeResource::Orthographic;
-                            cameraRsrc.OrthoHeight = projection.Height;
-                            cameraRsrc.AspectRatio = projection.AspectRatio;
-                            cameraRsrc.NearClip = projection.NearClip;
-                            cameraRsrc.FarClip = projection.FarClip;
-                        }
-                        else
-                        {
-                            static_assert(false, "Unknown projection type");
-                        }
-                    }, optCamera->Projection);
+                            using projType = std::decay_t<decltype(projection)>;
+                            if constexpr(std::is_same_v<projType, Projection::Perspective>)
+                            {
+                                cameraRsrc.ProjectionType = ProjectionTypeResource::Perspective;
+                                cameraRsrc.PerspFovYDegrees = projection.Fov.ToDegrees();
+                                cameraRsrc.AspectRatio = projection.AspectRatio;
+                                cameraRsrc.NearClip = projection.NearClip;
+                                cameraRsrc.FarClip = projection.FarClip;
+                            }
+                            else if constexpr(std::is_same_v<projType, Projection::Orthographic>)
+                            {
+                                cameraRsrc.ProjectionType = ProjectionTypeResource::Orthographic;
+                                cameraRsrc.OrthoHeight = projection.Height;
+                                cameraRsrc.AspectRatio = projection.AspectRatio;
+                                cameraRsrc.NearClip = projection.NearClip;
+                                cameraRsrc.FarClip = projection.FarClip;
+                            }
+                            else
+                            {
+                                static_assert(false, "Unknown projection type");
+                            }
+                        },
+                        optCamera->Projection);
 
                     cameras.push_back(cameraRsrc);
                 }
@@ -1030,8 +967,7 @@ CollectLights(const std::span<const FlatNodeDef> flatNodeDefs)
 }
 
 Result<std::vector<SceneNodeResource>>
-CollectSceneNodes(const std::span<const FlatNodeDef> flatNodeDefs,
-    const StringLookup& stringIndexMap)
+CollectSceneNodes(const std::span<const FlatNodeDef> flatNodeDefs, StringCache& stringCache)
 {
     std::vector<SceneNodeResource> sceneNodes;
 
@@ -1050,10 +986,7 @@ CollectSceneNodes(const std::span<const FlatNodeDef> flatNodeDefs,
         const auto result = std::visit(
             [&](const auto* nodeDef) -> Result<>
             {
-                auto it = stringIndexMap.find(nodeDef->Name);
-                MLG_CHECK(it != stringIndexMap.end(), "Node name not found: {}", nodeDef->Name);
-
-                const auto& stringRsrc = it->second;
+                const StringResource stringRsrc = stringCache.GetOrAdd(nodeDef->Name);
                 const size_t childCount = nodeDef->Children.size();
 
                 SceneNodeResource sceneNode //
@@ -1135,8 +1068,8 @@ AppendSpan(const std::span<const T> span, std::vector<std::byte>& buffer)
     const std::span bytes = AsBytes(span);
 
     MLG_CHECK(!safeint::AddWillOverflow(buffer.size(),
-                   bytes.size(),
-                   static_cast<size_t>(header->TotalSize)),
+                  bytes.size(),
+                  static_cast<size_t>(header->TotalSize)),
         "Appending span exceeds bundle capacity");
 
     buffer.insert(buffer.end(), bytes.begin(), bytes.end());
@@ -1378,57 +1311,27 @@ ResourceBundleBuilder::AppendResources(const std::span<const RsrcType> items)
 Result<ResourceBundle>
 ResourceBundleBuilder::Build(const SceneDef& sceneDef)
 {
-    return Build(sceneDef, Options{});
-}
-
-Result<ResourceBundle>
-ResourceBundleBuilder::Build(const SceneDef& sceneDef, const Options& options)
-{
     // Free old buffer mem
     std::vector<std::byte>().swap(m_Buffer);
+    StringCache stringCache;
 
-    const auto flatNodeDefs = FlattenNodesBreadthFirst(sceneDef.NodeDefs);
-    MLG_CHECK(flatNodeDefs);
-
-    const auto meshDefs = CollectMeshDefs(sceneDef.ModelDefs);
-    MLG_CHECK(meshDefs);
-
-    std::vector<char> chars;
-
-    const auto stringIndexMap = CollectStrings(*flatNodeDefs, *meshDefs, chars);
-    MLG_CHECK(stringIndexMap);
-    const auto textureIndexMap = CollectTextures(*meshDefs, *stringIndexMap, options);
-    MLG_CHECK(textureIndexMap);
-    const auto materialIndexMap = CollectMaterials(*meshDefs, *textureIndexMap);
-    MLG_CHECK(materialIndexMap);
-    const auto vertices = CollectVertices(*meshDefs);
-    MLG_CHECK(vertices);
-    const auto indices = CollectIndices(*meshDefs);
-    MLG_CHECK(indices);
-    const auto meshes = CollectMeshes(*meshDefs, *materialIndexMap);
-    MLG_CHECK(meshes);
-    const auto modelIndexMap = CollectModels(sceneDef.ModelDefs, *meshes);
-    MLG_CHECK(modelIndexMap);
-    const auto modelInstances = CollectModelInstances(*flatNodeDefs, *modelIndexMap);
-    MLG_CHECK(modelInstances);
-    const auto colliders = CollectColliders(sceneDef.NodeDefs);
-    MLG_CHECK(colliders);
-    const auto rigidBodies = CollectRigidBodies(sceneDef.NodeDefs);
-    MLG_CHECK(rigidBodies);
-    const auto cameras = CollectCameras(*flatNodeDefs);
-    MLG_CHECK(cameras);
-    const auto pointLights = CollectLights<PointLightDef, PointLightResource>(*flatNodeDefs);
-    MLG_CHECK(pointLights);
-    const auto directionalLights =
-        CollectLights<DirectionalLightDef, DirectionalLightResource>(*flatNodeDefs);
-    MLG_CHECK(directionalLights);
-    const auto nodes = CollectSceneNodes(*flatNodeDefs, *stringIndexMap);
-    MLG_CHECK(nodes);
-
-    const std::vector<StringResource> strings = MapToVector(*stringIndexMap);
-    const std::vector<TextureResource> textures = MapToVector(*textureIndexMap);
-    const std::vector<MaterialResource> materials = MapToVector(*materialIndexMap);
-    const std::vector<ModelResource> models = MapToVector(*modelIndexMap);
+    MLG_TRY_ASSIGN(const auto flatNodeDefs, FlattenNodesBreadthFirst(sceneDef.NodeDefs));
+    MLG_TRY_ASSIGN(const auto meshDefs, CollectMeshDefs(sceneDef.ModelDefs));
+    MLG_TRY_ASSIGN(const auto textureCache, CollectTextures(meshDefs, stringCache));
+    MLG_TRY_ASSIGN(const auto materialCache, CollectMaterials(meshDefs, textureCache));
+    MLG_TRY_ASSIGN(const auto vertices, CollectVertices(meshDefs));
+    MLG_TRY_ASSIGN(const auto indices, CollectIndices(meshDefs));
+    MLG_TRY_ASSIGN(const auto meshes, CollectMeshes(meshDefs, materialCache));
+    MLG_TRY_ASSIGN(const auto modelCache, CollectModels(sceneDef.ModelDefs, meshes));
+    MLG_TRY_ASSIGN(const auto modelInstances, CollectModelInstances(flatNodeDefs, modelCache));
+    MLG_TRY_ASSIGN(const auto colliders, CollectColliders(sceneDef.NodeDefs));
+    MLG_TRY_ASSIGN(const auto rigidBodies, CollectRigidBodies(sceneDef.NodeDefs));
+    MLG_TRY_ASSIGN(const auto cameras, CollectCameras(flatNodeDefs));
+    MLG_TRY_ASSIGN(const auto pointLights,
+        CollectLights<PointLightDef, PointLightResource>(flatNodeDefs));
+    MLG_TRY_ASSIGN(const auto directionalLights,
+        CollectLights<DirectionalLightDef, DirectionalLightResource>(flatNodeDefs));
+    MLG_TRY_ASSIGN(const auto nodes, CollectSceneNodes(flatNodeDefs, stringCache));
 
     size_t totalSize = sizeof(Header);
 
@@ -1467,21 +1370,21 @@ ResourceBundleBuilder::Build(const SceneDef& sceneDef, const Options& options)
         std::span<const PointLightResource>,
         std::span<const DirectionalLightResource>,
         std::span<const SceneNodeResource>>
-        collections(chars,
-            strings,
-            textures,
-            materials,
-            *vertices,
-            *indices,
-            *meshes,
-            models,
-            *modelInstances,
-            *colliders,
-            *rigidBodies,
-            *cameras,
-            *pointLights,
-            *directionalLights,
-            *nodes);
+        collections(stringCache.GetChars(),
+            stringCache.GetStrings(),
+            textureCache.GetResources(),
+            materialCache.GetResources(),
+            vertices,
+            indices,
+            meshes,
+            modelCache.GetResources(),
+            modelInstances,
+            colliders,
+            rigidBodies,
+            cameras,
+            pointLights,
+            directionalLights,
+            nodes);
 
     // Calculate total size and check for overflow
     MLG_CHECK(std::apply([&](const auto&... collection)

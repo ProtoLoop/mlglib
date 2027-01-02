@@ -16,16 +16,20 @@ flowchart TD
     E --> F[Cooked ResourceBundle file]
     F --> G[Runtime scene and GPU resources]
     H[PNG / JPG textures] --> I[Texture cooking]
-    I --> J[BC7, ASTC, and RGBA KTX2 files with mipmaps]
+    I --> J[Cooked texture variants with mipmaps]
     F -->|Texture file references| K[Parallel texture loading]
     J --> K
-    H -->|Uncooked development assets| K
     K --> G
 ```
 
-Cooked textures stay in individual files so they can load in parallel. At
-runtime, the loader selects an available texture encoding supported by the
-device.
+Cooked textures stay in individual files so they can load in parallel.
+
+Scenes require cooked textures, including scenes constructed in C++ or imported
+from glTF at runtime. Raw texture files are inputs to the Cook tool.
+
+Source textures use their original filenames, such as `textures/brick.png`.
+Runtime textures use logical names, such as `textures/brick.*`. At runtime, the
+loader selects a cooked variant supported by the hardware.
 
 ## Intermediate definitions
 
@@ -63,6 +67,23 @@ The bundle owns its buffer. Its accessors return read-only views that remain
 valid while the bundle exists. Intermediate definitions can be discarded after
 building it.
 
+## Cooking assets
+
+The [Cook tool](../../tools/Cook/Cook.cpp) can cook an individual texture or a
+scene and its referenced textures:
+
+- `Cook texture -i <image> -o <directory>` writes cooked texture variants with
+  mipmaps.
+- `Cook scene -i <gltf> -o <directory>` cooks the referenced textures and writes
+  the resource bundle.
+- `Cook @<response-file>` reads one argument per line, with paths relative to
+  the response file's directory.
+
+The sample response files define their input and output paths:
+[Triangle](../../samples/Triangle/cook.rsp),
+[Translucent](../../samples/Translucent/cook.rsp), and
+[Viewer](../../samples/Viewer/cook.rsp).
+
 ## What exists today
 
 [`Level::CreateTask`](../../src/Level.cpp) accepts scene definitions, imports
@@ -89,12 +110,6 @@ contributions with a fixed ambient term.
 Point-light rendering is not implemented yet. Point lights are collected into
 the runtime scene, and `View` allocates and binds a GPU buffer for them, but it
 does not populate that buffer and the color shader does not evaluate them.
-
-The [Cook tool](../../tools/Cook/Cook.cpp) writes resource bundles and separate
-`.bc7.ktx2`, `.astc.ktx2`, and uncompressed `.rgba.ktx2` texture files with mipmaps.
-
-During development, the runtime can load PNG/JPEG files directly from uncooked
-assets.
 
 [TextureLoader](../../src/TextureLoader.cpp) loads individual textures, and
 [TextureFetcher](../../src/TextureFetcher.cpp) manages the collection of

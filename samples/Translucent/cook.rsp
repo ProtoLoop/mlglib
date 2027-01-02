@@ -1,0 +1,5 @@
+texture
+-i
+assets/textures/StainedGlass.png
+-o
+runtime/textures
